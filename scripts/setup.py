@@ -20,6 +20,7 @@ import sys
 
 import browser_page
 import settings
+import speech
 
 
 def missing(values: dict = None, here: pathlib.Path = None) -> list:
@@ -43,6 +44,8 @@ def check() -> int:
             if group == "browser" and browser_page.program() is None:
                 state = "no build for this machine" if browser_page.no_build() else "not installed (optional)"
             print(f"{state}: {name} · {what}")
+    print(f"{'ok' if speech.model_ready() else 'not installed (optional)'}: the speech model "
+          f"({settings.load()['speech']['model']}) · turns the speech of a video with no captions into text")
     if gone:
         print(f"the tools install in the background at the start of a session; see "
               f"{pathlib.Path(sys.executable).parents[2] / 'install.log'}")

@@ -32,6 +32,7 @@ import urllib.parse
 import browser_page
 import pdf_text
 import settings
+import speech
 from prepare import table_rows, column
 
 KINDS = ("paper", "web", "video", "github", "book")
@@ -40,6 +41,7 @@ COLUMNS = ["File", "Title", "Author", "Kind", "Who", "Link", "Page date", "Saved
            "Layout fingerprint", "Licence", "Private", "Read", "Verdict"]
 MAX_ADDRESS = 300
 RUN_LOG = None  # the run log of the save in progress; every extra fetch is written to it
+NOTE = ""  # why the last fetch failed, when the fetcher knows better than "the fetch failed" (speech.py's reasons)
 CC_LINK = re.compile(r"https?://creativecommons\.org/(?:licenses|publicdomain)/[a-z0-9.\-/]+", re.I)
 
 
@@ -209,8 +211,18 @@ def vtt_text(vtt: str) -> str:
     return " ".join(lines)
 
 
-def fetch_video(link: str, target: pathlib.Path) -> bool:
-    """A video's English captions as Markdown (title, link, text): Agent Reach, then yt-dlp when it is rate limited."""
+def speech_ledger(log: pathlib.Path = None) -> pathlib.Path:
+    """The file counting a run's minutes of speech: beside its run log; None for a save with no run (the default
+    fetch log), which has only the per-video bound."""
+    log = log or RUN_LOG
+    return log.parent / speech.LEDGER if log is not None and log.name != "fetch-log.md" else None
+
+
+def fetch_video(link: str, target: pathlib.Path, ledger: pathlib.Path = None) -> bool:
+    """A video's English captions as Markdown (title, link, text): Agent Reach, then the plugin's own yt-dlp when it
+    is rate limited; with no captions, its sound transcribed on this computer (speech.py), when the person installed
+    the speech model. Never the system's yt-dlp."""
+    global NOTE
     if not redirects_public(link):
         return False
     done = subprocess.run([tool("agent-reach"), "youtube", "subtitle", link, "--lang", "en,en-orig"], capture_output=True,
@@ -223,15 +235,20 @@ def fetch_video(link: str, target: pathlib.Path) -> bool:
         pass
     if RUN_LOG is not None:
         log_fetch(RUN_LOG, link)
+    yt = speech.own_tool("yt-dlp")
+    if yt is None:
+        NOTE = "no captions read: the plugin's own yt-dlp is missing (/search-once:setup installs it)"
+        return False
     with tempfile.TemporaryDirectory() as scratch:
-        subprocess.run([tool("yt-dlp"), "--skip-download", "--write-auto-subs", "--sub-langs", "en-orig,en",
+        subprocess.run([str(yt), "--skip-download", "--write-auto-subs", "--sub-langs", "en-orig,en",
                         "--sub-format", "vtt", "-o", str(pathlib.Path(scratch) / "%(id)s.%(ext)s"), link],
                        capture_output=True, timeout=300)
-        title = subprocess.run([tool("yt-dlp"), "--skip-download", "--print", "%(channel)s | %(title)s", link],
-                               capture_output=True, timeout=120).stdout.decode(errors="replace").strip()
         captions = sorted(pathlib.Path(scratch).glob("*.vtt"))
         if not captions:
-            return False
+            NOTE = speech.video_text(link, target, ledger if ledger is not None else speech_ledger())
+            return not NOTE
+        title = subprocess.run([str(yt), "--skip-download", "--print", "%(channel)s | %(title)s", link],
+                               capture_output=True, timeout=120).stdout.decode(errors="replace").strip()
         text = vtt_text(captions[0].read_text(encoding="utf-8", errors="replace"))
         target.write_text(f"# {title}\n\nLink: {link}\n\n{text}\n", encoding="utf-8")
         return True
@@ -341,9 +358,11 @@ def save(topic: str, link: str, kind: str, name: str = "", meta: dict = None, lo
     row = {"File": target.name, "Kind": kind, "Link": link, "Saved": today.isoformat(), "Private": "no",
            "Title": meta.get("title", ""), "Author": meta.get("author", ""), "Who": meta.get("who", ""),
            "Page date": meta.get("page_date", "")}
+    global NOTE
+    NOTE = ""
     ok = FETCHERS[kind](link, target)
     text = target.read_text(encoding="utf-8", errors="replace") if target.is_file() else ""
-    why = "the fetch failed" if not ok else is_real(text)
+    why = (NOTE or "the fetch failed") if not ok else is_real(text)
     browser = settings.load()["browser"]
     if ok and why and kind == "web" and browser == "obscura":
         # The usual saver loaded the page (a refused private redirect or a failed fetch never gets here: Obscura checks

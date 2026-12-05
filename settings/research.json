@@ -223,7 +223,8 @@
       "yt-dlp": "YouTube captions when Agent Reach is blocked"
     },
     "modules": {
-      "pdfplumber": "turns a PDF into text, once for sentences and once for tables"
+      "pdfplumber": "turns a PDF into text, once for sentences and once for tables",
+      "faster_whisper": "turns the speech of a video with no captions into text (its model comes only on your yes)"
     },
     "system": {
       "curl": "downloads pages and PDFs and asks the search APIs"
@@ -284,6 +285,22 @@
         "maxComments": 0
       }
     }
+  },
+  "speech": {
+    "_about": "Speech to text for a video with no captions (scripts/speech.py; design automations.md, 4c): faster-whisper on the CPU. model: its size (small: about 0.5 GB, proven 2026-12-06: 32 s of audio in 8 s, correct English); it downloads into <data folder>/<folder>/<model> only on the person's yes in /search-once:setup. language: the only one read (decision 11: English only; another is skipped with a line). max_minutes_video and max_minutes_run: the most sound read from one video and in one run. video_sites: links that are one video (host and path start, without www.): an automation reads their captions, else their speech, never their page.",
+    "model": "small",
+    "size_mb": 500,
+    "folder": "whisper",
+    "compute_type": "int8",
+    "beam_size": 5,
+    "language": "en",
+    "max_minutes_video": 20,
+    "max_minutes_run": 60,
+    "video_sites": [
+      "youtube.com/watch",
+      "youtube.com/shorts",
+      "youtu.be/"
+    ]
   },
   "automations": {
     "_about": "Automations (design automations.md): agents on a schedule that look for information and write a personal briefing. folder: where each automation lives (relative to the person's home folder; never the plugin's data folder, which uninstalling deletes). The brief's template and its version line; optional_parts may be left out. ways: how a source in Access is read (auto: the cheapest that works, design 4c; or one pinned); ways_now: the ones this version runs (a source pinned to another is skipped and the briefing says so). route_retry_days: how often a source remembered on a costlier step tries the cheaper ones again (routes.json). login_hosts: sites known to show their content only to a signed-in person; the brief check says so when one is read auto with no neo row (it will need Apify or be skipped). Ranking (design 4b): each criterion scores 0 to criterion_max; half_life_hours halves an item's score by age; mmr_weight favours relevance over variety; minimum_score and most_per_category are a brief's defaults (guesses, set in the pilot). tick_minutes: how often the system's scheduler runs tick. usd_per_million: the run's dollar stop from its token ceiling, as timer.max_budget_usd. Every number here is a guess until the pilot.",

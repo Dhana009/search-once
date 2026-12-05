@@ -53,6 +53,19 @@ jobs:
         env:
           PYTHONUTF8: "1"  # the tests' own fixtures; the plugin's scripts set UTF-8 themselves
         run: '"$PY" -m unittest discover -s tests'
+      - name: "speech: the model only on yes, then a short English clip transcribed (the tiny model, so the job stays quick)"
+        run: |
+          tmp="$RUNNER_TEMP"; if command -v cygpath >/dev/null; then tmp=$(cygpath -m "$tmp"); fi
+          printf '{"research_root": "%s/research", "speech": {"model": "tiny"}}' "$tmp" > "$RUNNER_TEMP/speech.json"
+          export SEARCH_ONCE_SETTINGS="$tmp/speech.json"
+          out=$("$PY" "$CLAUDE_PLUGIN_ROOT/scripts/speech.py" model status); echo "$out"
+          case "$out" in "not installed:"*) ;; *) exit 1 ;; esac
+          "$PY" "$CLAUDE_PLUGIN_ROOT/scripts/speech.py" model install
+          start=$(date +%s)
+          out=$("$PY" "$CLAUDE_PLUGIN_ROOT/scripts/speech.py" transcribe "$CLAUDE_PLUGIN_ROOT/tests/fixtures/speech-en.m4a"); echo "$out"
+          echo "took $(( $(date +%s) - start ))s"
+          echo "$out" | grep -qi "becomes text"
+          "$PY" "$CLAUDE_PLUGIN_ROOT/scripts/speech.py" model remove
       - name: "automations: this system's scheduler entry, a tick with a stand-in automation, and removal"
         run: |
           A="$CLAUDE_PLUGIN_ROOT/scripts/automate.py"; S="$CLAUDE_PLUGIN_ROOT/scripts"

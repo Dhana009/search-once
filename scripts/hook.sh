@@ -155,7 +155,7 @@ install() {
     { [ "$("$python" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)" = "$want_python" ] ||
       UV_PYTHON_INSTALL_DIR="$data/python" UV_CACHE_DIR="$data/cache" UV_PYTHON_PREFERENCE=only-managed \
         "$uv" venv --quiet --clear --python "$want_python" "$data/venv"; } &&
-    step 3 "the research tools (Scrapling, pdfplumber, Agent Reach, yt-dlp)" &&
+    step 3 "the research tools (Scrapling, pdfplumber, Agent Reach, yt-dlp, faster-whisper)" &&
     UV_CACHE_DIR="$data/cache" "$uv" pip install --quiet --python "$python" --exclude-newer 2026-12-05T00:00:00Z \
       --require-hashes -r "$lock" &&
     cp "$lock" "$data/requirements.lock" &&

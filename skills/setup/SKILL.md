@@ -5,9 +5,9 @@ description: Shows whether search-once's own tools are installed, installs them 
 
 # Setup: is search-once ready?
 
-search-once installs its own tools (uv, Python 3.12, Scrapling, pdfplumber, Agent Reach, yt-dlp) into its data folder
-at the first session after it is installed or updated. Two browsers are optional and come only on the person's yes:
-Obscura (step 4) and BrowserOS neo (step 5). This skill shows where that stands and fixes what it can, at any time, not only the first: run it whenever
+search-once installs its own tools (uv, Python 3.12, Scrapling, pdfplumber, Agent Reach, yt-dlp, faster-whisper) into its data folder
+at the first session after it is installed or updated. Optional, and only on the person's yes: Obscura (step 4),
+BrowserOS neo (step 5), Apify (step 6) and the speech model (step 7). This skill shows where that stands and fixes what it can, at any time, not only the first: run it whenever
 something is missing or a search-once line points here. Tell the person each result in plain words, one short line
 each; never only "restart".
 
@@ -96,3 +96,18 @@ automations folder.
   (Settings, API and integrations), and put it alone on one line in `~/.config/search-once/apify-key.txt` (the same
   path under their home folder on Windows). They write the file themselves; never ask them to paste the key into the
   chat, and never put it in plugin options, home.json or a settings file. On Mac and Linux: `chmod 600` it.
+
+## 7. The speech model, for videos with no captions (optional)
+
+A video with no captions is read by turning its speech into text on this computer (faster-whisper, free and open
+source, MIT licence). The program comes with search-once's tools; its model (`small`, about 0.5 GB, from
+huggingface.co/Systran) downloads once into the plugin's data folder. English only; at most 20 minutes of a video and
+60 minutes in a run. Without it, videos with no captions are skipped and the briefing or the research says so.
+
+- **Check:** `"<python>" "${CLAUDE_PLUGIN_ROOT}/scripts/speech.py" model status`
+- **If not installed:** tell the person, in plain words, what it is and the facts above, then ask: "Do you want
+  search-once to download the speech model (about 0.5 GB) so videos without captions can be read? You can remove it
+  any time." Install only on a clear yes, with `model install` in place of `model status` (a minute or two), and
+  tell them the line it prints.
+- **To remove it** when they ask: `model remove`.
+- Never download it without asking, and never ask again in the same session after a no.

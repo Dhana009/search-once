@@ -7,6 +7,11 @@ pdfplumber==0.11.11
 # browser_page.py keeps a page's article from Obscura's HTML with these (Scrapling brings them too; named so they stay).
 beautifulsoup4==4.15.0
 markdownify==1.2.4
+# Speech to text for a video with no captions (scripts/speech.py; design automations.md, 4c): CPU, int8, on Mac, Linux
+# and Windows (ctranslate2 and av ship wheels for all three). Its model downloads only on the person's yes in setup.
+faster-whisper==1.2.1
+# av 19 dropped open(metadata_errors=), which faster-whisper 1.2.1 passes (TypeError, tried 2026-12-06); 16.0.1 works.
+av==16.0.1
 # Agent Reach is a source archive, built at install: hook.sh passes --exclude-newer (the date the lock was tested), so
 # its build tools cannot be a release newer than that. Move that date together with the lock.
 agent-reach @ https://github.com/Panniantong/Agent-Reach/releases/download/v1.6.1/agent-reach.zip

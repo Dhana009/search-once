@@ -32,6 +32,7 @@ import apify
 import browser_page
 import save
 import settings
+import speech
 import store
 
 STEPS = ("web", "obscura", "neo", "apify")
@@ -80,11 +81,27 @@ def order(row: dict, known: dict, today: datetime.date, retry_days: int) -> list
     return [route] + [step for step in STEPS if step != route]
 
 
+def is_video(link: str) -> bool:
+    """A single video (speech.video_sites): its plain read is its captions, else its speech, never its page."""
+    parts = urllib.parse.urlsplit(link)
+    site = (parts.hostname or "").removeprefix("www.").removeprefix("m.") + parts.path.lower()
+    return any(site.startswith(prefix) for prefix in settings.load()["speech"]["video_sites"])
+
+
 def _plain(link: str, target: pathlib.Path) -> str:
-    """Step 1: why a plain read gave no real text, or "" when target holds it."""
+    """Step 1: why a plain read gave no real text, or "" when target holds it. A video's plain read is its captions,
+    else its speech transcribed on this computer, counted against the run's minutes (a ledger in the run folder)."""
     problem = save.address_problem(link, [])
     if problem:
         return problem
+    if is_video(link):
+        save.NOTE = ""
+        try:
+            ok = save.fetch_video(link, target, target.parent.parent / speech.LEDGER)
+        except Exception as error:  # noqa: BLE001 - one video must not stop the other sources
+            return f"the read failed ({error.__class__.__name__})"
+        return save.is_real(target.read_text(encoding="utf-8", errors="replace")) if ok else (
+            save.NOTE or "no captions could be read")
     try:
         ok = save.fetch_web(link, target)
     except Exception as error:  # noqa: BLE001 - a timeout or a missing reader must not stop the other sources

@@ -1,6 +1,6 @@
 {
   "name": "search-once",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Search once, keep it: researches anything the same careful way every time, saves every source it reads, and checks that every claim leads back to the exact sentence. Ships no research; free by default.",
   "author": {
     "name": "research plugin authors"
@@ -23,7 +23,10 @@
       "export.arxiv.org",
       "api.openalex.org",
       "openlibrary.org",
-      "api.apify.com"
+      "api.apify.com",
+      "huggingface.co",
+      "cdn-lfs.huggingface.co",
+      "cas-bridge.xethub.hf.co"
     ]
   },
   "userConfig": {
