@@ -15,7 +15,7 @@ Every command: `"<python>" "<plugin>/scripts/automate.py" <command>` (`<python>`
 
 ## Setting one up: talk, check, trial, on
 
-1. **Talk.** Copy `<plugin>/skills/automations/brief-template.md` to a file in the research folder and fill it from
+1. **Talk.** If the person has not yet talked it through, use `search-once:automation-talk` first and come back with its approved summary. Copy `<plugin>/skills/automations/brief-template.md` to a file in the research folder and fill it from
    the person's words; ask only for what is missing, one thing at a time. Show the default Worth it criteria and
    let them keep, reweight or replace them. `brief-example-ai-briefing.md` is a finished one. Access lists every
    source the person names (a site, a YouTube video, an X or LinkedIn search, a subreddit, or a plain topic with a
