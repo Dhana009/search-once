@@ -3,8 +3,8 @@
 Helpers read untrusted pages and have Write and Edit; a planted line could aim those at a plugin script, a shell
 profile or Claude's settings. Claude Code passes agent_type with a subagent's tool call; for this plugin's agents
 (search-once:research-helper, -checker, -writer) the target, with links and ".." resolved, must sit inside the
-research_root setting or the automations folder (design automations.md: an automation writes only there), else exit 2
-refuses the call. Every other agent and the main session pass untouched.
+research_root setting or an automation's run folder (<automations folder>/<name>/runs/<run>/), never its brief.md or
+state.json, else exit 2 refuses the call. Every other agent and the main session pass untouched.
 """
 
 import json
@@ -25,13 +25,16 @@ def refused(call: dict) -> str:
     target = str((call.get("tool_input") or {}).get("file_path") or "")
     root = os.path.realpath(runlog.base())
     path = os.path.realpath(os.path.join(call.get("cwd") or os.getcwd(), os.path.expanduser(target)))
-    inside = False
-    for allowed in (root, os.path.realpath(settings.automations_folder())):
+    auto = os.path.realpath(settings.automations_folder())
+
+    def under(base: str) -> bool:
         try:
-            inside = inside or (bool(target) and os.path.commonpath([allowed, path]) == allowed)
+            return os.path.commonpath([base, path]) == base
         except ValueError:  # another drive (Windows): outside this folder
-            continue
-    if inside:
+            return False
+
+    parts = os.path.relpath(path, auto).split(os.sep) if under(auto) else []
+    if target and (under(root) or (len(parts) > 3 and parts[1] == "runs")):  # <name>/runs/<run>/<file>
         return ""
     return f"search-once: {agent} may write only inside the research folder ({root}), not {target or 'no path'}"
 

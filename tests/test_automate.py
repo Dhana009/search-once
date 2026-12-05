@@ -95,6 +95,19 @@ class AutomateTest(unittest.TestCase):
         self.assertEqual(state["research_root"], (self.here / "research").resolve().as_posix())
         self.assertEqual(say(automate.switch, "ai-briefing", True)[0], 1)  # no trial yet: refused
 
+    def test_a_changed_brief_needs_a_new_trial_and_yes(self):
+        # Guards: a brief with new sources, Size or times running and spending on the timer on the old approval.
+        self.added()
+        store.update("ai-briefing", on=True, trial={"run": "r"}, trial_run="r")
+        self.assertEqual(say(automate.add, str(self.brief))[0], 0)  # the same brief: state stays
+        self.assertTrue(store.state("ai-briefing")["on"])
+        self.brief.write_text(EXAMPLE.replace("Count: 5", "Count: 7"), encoding="utf-8")
+        self.assertEqual(say(automate.add, str(self.brief))[0], 0)
+        state = store.state("ai-briefing")
+        self.assertFalse(state["on"])
+        self.assertNotIn("trial", state)
+        self.assertEqual(say(automate.switch, "ai-briefing", True)[0], 1)
+
     def test_an_incomplete_brief_is_refused(self):
         # Guards: a broken brief scheduled.
         self.brief.write_text(EXAMPLE.replace("Count: 5", "Count: lots"), encoding="utf-8")

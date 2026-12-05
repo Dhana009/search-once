@@ -27,4 +27,4 @@ Each runs with the plugin's own Python: `"${CLAUDE_PLUGIN_DATA}/venv/bin/python"
 | `pdf_text.py` | a PDF as two texts (sentences, and layout for tables) with pdfplumber |
 | `hub_view.py` | what search-once's tab in plugboard's panel shows, as JSON: today's tokens against the daily cap and the number of runs, the latest run, and the recent topics |
 | `browser_page.py` | a page through Obscura (the browser installed with the plugin) as Markdown of its article: `save.py` uses it when the usual reader got no real text and Browser is Obscura |
-| `write_guard.py` | the PreToolUse hook: the plugin's workers may write only inside the research folder |
+| `write_guard.py` | the PreToolUse hook: the plugin's workers may write only inside the research folder or an automation's run folder (never its brief.md or state.json) |

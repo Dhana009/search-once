@@ -2,7 +2,8 @@
 
 Commands ("<python>" "<plugin>/scripts/automate.py" ...):
   add <brief.md>        checks the brief and keeps it in <automations folder>/<name>/ (off until a trial is approved;
-                        adding a brief again replaces the brief and keeps the state)
+                        adding a changed brief again replaces it and switches it off: a new trial and yes are
+                        needed; the same brief again changes nothing)
   list                  each automation: on or off, next run, last run and its result
   check <name>          reaches each web source in Access once; names what this version cannot read yet
   run <name> [--trial]  runs it once now; a trial's briefing is shown to the person before "on"
@@ -23,6 +24,7 @@ import datetime
 import json
 import os
 import pathlib
+import re
 import shutil
 import sys
 import time
@@ -64,14 +66,21 @@ def add(path: str) -> int:
         return 1
     name = automation_brief.parse(text)["name"]
     known = store.brief_path(name).is_file()
+    changed = known and store.brief_path(name).read_text(encoding="utf-8") != text
     store.folder(name).mkdir(parents=True, exist_ok=True)
     store.brief_path(name).write_text(text, encoding="utf-8", newline="\n")
     state = store.state(name)
+    if changed:
+        # A changed brief is a new contract (sources, Size, times): the old trial and yes do not carry over.
+        state.pop("trial", None), state.pop("trial_run", None)
+        state["on"] = False
+        store.save_state(name, state)
     if not known or "research_root" not in state:
         # A timer starts runs from no particular folder: keep the research folder as it is now, absolute.
         store.update(name, on=state.get("on", False), research_root=runlog.base().resolve().as_posix(),
                      added=datetime.datetime.now().isoformat(timespec="seconds"))
-    print(f"{'updated' if known else 'added'} {name}: {'on' if state.get('on') else 'off'}; next: automate.py check "
+    print(f"{'updated' if known else 'added'} {name}: {'on' if state.get('on') else 'off'}"
+          f"{' (the brief changed: a new trial and your yes are needed)' if changed else ''}; next: automate.py check "
           f"{name}, then run {name} --trial")
     return 0
 
@@ -144,11 +153,19 @@ def switch(name: str, on: bool) -> int:
     return 0
 
 
+def _own(name: str) -> "re.Pattern":
+    """A briefing file of this automation: <YYYY-MM-DD-HHMM>-<name>.md, or -2, -3 after it (briefing.write)."""
+    return re.compile(rf"\d{{4}}-\d{{2}}-\d{{2}}-\d{{4}}-{re.escape(name)}(-\d+)?\.md")
+
+
 def remove(name: str, briefings: bool) -> int:
     state, brief = store.state(name), automation_brief.parse(store.brief_path(name).read_text(encoding="utf-8"))
+    others = [_own(other) for other in store.names() if other != name]
     shutil.rmtree(store.folder(name))
     root = pathlib.Path(state.get("research_root") or runlog.base()) / (brief["topic"] or name) / "quick"
-    kept = sorted(root.glob(f"*-{name}.md")) + sorted(root.glob(f"*-{name}-[0-9]*.md"))
+    mine = _own(name)
+    # Only files of this automation: a file another automation's name also fits (ai-2 and ai) is left alone.
+    kept = sorted(p for p in root.glob("*.md") if mine.fullmatch(p.name) and not any(o.fullmatch(p.name) for o in others))
     if briefings:
         for path in kept:
             path.unlink()
@@ -166,7 +183,8 @@ def _log(text: str) -> None:
 
 
 def _lock() -> bool:
-    """Takes the tick lock; a lock older than two run time limits is a crashed tick's and is taken over."""
+    """Takes the tick lock; a lock not refreshed for two run time limits (tick refreshes it before each
+    automation, so one automation at most) is a crashed tick's and is taken over."""
     path = settings.automations_folder() / LOCK
     path.parent.mkdir(parents=True, exist_ok=True)
     stale = 2 * settings.load()["automations"]["timeout_minutes"] * 60
@@ -194,6 +212,8 @@ def tick(now: datetime.datetime = None) -> int:
             for name in store.names():
                 moment = now or datetime.datetime.now()
                 try:
+                    # Still alive: each automation can run up to the time limit, so the lock's age restarts here.
+                    os.utime(settings.automations_folder() / LOCK)
                     state = store.state(name)
                     if not state.get("on"):
                         continue

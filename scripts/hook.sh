@@ -28,7 +28,7 @@ obscura_version=$(sed -n 's/^version //p' "$root/deps/obscura.txt")
 home_values() {  # the Home switches (plugin.json userConfig) Claude Code passes every hook, for settings.py
   depth=$CLAUDE_PLUGIN_OPTION_DEPTH; cap=$CLAUDE_PLUGIN_OPTION_DAILY_TOKEN_CAP; browser=$CLAUDE_PLUGIN_OPTION_BROWSER
   [ -n "$depth$cap$browser" ] && [ -e "$data/.search-once" ] || return 0  # only the plugin's own data folder
-  case "$depth" in light|medium|deep) ;; *) depth="" ;; esac
+  case "$depth" in ultra-light|light|medium|deep) ;; *) depth="" ;; esac
   case "$cap" in ''|*[!0-9.]*) cap="" ;; esac
   case "$browser" in Obscura|"BrowserOS neo") ;; *) browser="" ;; esac
   printf '{"depth": "%s", "daily_token_cap": "%s", "browser": "%s"}\n' "$depth" "$cap" "$browser" > "$data/home.json.new" &&

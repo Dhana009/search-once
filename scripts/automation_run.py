@@ -159,7 +159,13 @@ def finish(name: str, run: str, now: datetime.datetime = None) -> int:
                      "Its run log says more; try automate.py run " + name, run)
     skipped += [f"{row['source']} ({row['way']}: a later version)" for row in brief["access"]
                 if row["way"] not in values["automations"]["ways_now"]]
-    ranked = rank.rank(candidates, brief, seen, now.astimezone(), values)
+    try:
+        ranked = rank.rank(candidates, brief, seen, now.astimezone(), values)
+    except (AttributeError, TypeError, ValueError, KeyError) as error:  # a malformed model-written candidate
+        _end_log(name, run, "stopped", f"{CANDIDATES} could not be ranked: {error.__class__.__name__}: {error}",
+                 _count(name, run))
+        return _fail(name, f"the run's list of what it found could not be ranked ({CANDIDATES})",
+                     "Its run log says more; try automate.py run " + name, run)
     spent = _count(name, run)
     body = briefing.text(name, ranked, now, spent if spent is not None else 0, brief["ceiling"], skipped,
                          brief["minimum_score"])
@@ -265,4 +271,8 @@ def start(name: str, trial: bool = False, by: str = "timer", now: datetime.datet
                  _count(name, run))
         return _fail(name, f"the run ended without a list of what it found (exit {done.returncode})",
                      "Its output is in the run folder; a login problem shows there", run)
-    return 0 if _ended(name, run).startswith(runlog.END + "done") else 1
+    if not _ended(name, run).startswith(runlog.END + "done"):
+        return 1
+    # The run called finish inside the headless session, so its printed path went to claude-output.log: print it here.
+    print(store.state(name).get("last_briefing", ""))
+    return 0

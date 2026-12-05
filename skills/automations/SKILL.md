@@ -34,8 +34,8 @@ Every command: `"<python>" "<plugin>/scripts/automate.py" <command>` (`<python>`
 ## Afterwards
 
 * `automate.py list`: each one, on or off, next and last run.
-* Pause or resume: `off <name>` / `on <name>`. Change the brief: edit it, `brief.py check`, `add` it again (the
-  state stays). A Never entry may end "(until YYYY-MM-DD)" or "(paused)"; "less like this" adds a Never line.
+* Pause or resume: `off <name>` / `on <name>`. Change the brief: edit it, `brief.py check`, `add` it again (a
+  changed brief goes off and needs a new trial and their yes; an unchanged one keeps its state). A Never entry may end "(until YYYY-MM-DD)" or "(paused)"; "less like this" adds a Never line.
 * For one day only, other weights or count: write `today.json` in the automation's folder:
   `{"date": "YYYY-MM-DD", "weights": {"<criterion>": <weight>}, "count": <n>}`; it is ignored after that day.
 * Remove: `remove <name>`. Its briefings stay in the research folder; ask before `remove <name> --briefings`.
