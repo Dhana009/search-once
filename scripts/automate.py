@@ -1,0 +1,268 @@
+"""The front door for automations (design automations.md, "APIs"): one command, one line per result.
+
+Commands ("<python>" "<plugin>/scripts/automate.py" ...):
+  add <brief.md>        checks the brief and keeps it in <automations folder>/<name>/ (off until a trial is approved;
+                        adding a brief again replaces the brief and keeps the state)
+  list                  each automation: on or off, next run, last run and its result
+  check <name>          reaches each web source in Access once; names what this version cannot read yet
+  run <name> [--trial]  runs it once now; a trial's briefing is shown to the person before "on"
+  on <name> | off <name> switches it on (only after a trial) or off
+  remove <name> [--briefings]  deletes the automation's folder; its briefings stay in the research folder unless
+                        --briefings is given (ask the person first)
+  tick                  runs every automation that is on and due, one at a time; never fails (logs, exits 0)
+  schedule install | remove | status   the one entry in this system's scheduler that runs tick
+  finish <name> <run>   (the run's last step) ranks, writes the briefing and queues the notice
+  tokens <name> <run>   (inside a run) "go", or "stop: why"
+  notices               (hooks/hub.tsx) prints the notices not sent yet as JSON and marks them sent
+
+Exit 0 on success. A name is the brief's "# Automation:" line: lower-case letters, digits and dashes.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import pathlib
+import shutil
+import sys
+import time
+import traceback
+import urllib.error
+import urllib.request
+
+import automation_brief
+import automation_run
+import due
+import notice
+import runlog
+import settings
+import store
+
+LOCK = "tick.lock"
+TICK_LOG = "tick.log"
+USER_AGENT = "search-once automation check"
+
+
+def _exists(name: str) -> bool:
+    if not automation_brief.NAME_SHAPE.match(name or "") or not store.brief_path(name).is_file():
+        print(f"no automation named {name} (automate.py list)")
+        return False
+    return True
+
+
+def add(path: str) -> int:
+    source = pathlib.Path(path).expanduser()
+    if not source.is_file():
+        print(f"no brief at {path}")
+        return 1
+    text = source.read_text(encoding="utf-8")
+    missing = automation_brief.problems(text)
+    if missing:
+        print("refused: the brief is not complete:")
+        for problem in missing:
+            print(f"- {problem}")
+        return 1
+    name = automation_brief.parse(text)["name"]
+    known = store.brief_path(name).is_file()
+    store.folder(name).mkdir(parents=True, exist_ok=True)
+    store.brief_path(name).write_text(text, encoding="utf-8", newline="\n")
+    state = store.state(name)
+    if not known or "research_root" not in state:
+        # A timer starts runs from no particular folder: keep the research folder as it is now, absolute.
+        store.update(name, on=state.get("on", False), research_root=runlog.base().resolve().as_posix(),
+                     added=datetime.datetime.now().isoformat(timespec="seconds"))
+    print(f"{'updated' if known else 'added'} {name}: {'on' if state.get('on') else 'off'}; next: automate.py check "
+          f"{name}, then run {name} --trial")
+    return 0
+
+
+def _when(text: str) -> datetime.datetime:
+    try:
+        return datetime.datetime.fromisoformat(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def line(name: str, now: datetime.datetime) -> str:
+    """One line for an automation, for list."""
+    state = store.state(name)
+    brief = automation_brief.parse(store.brief_path(name).read_text(encoding="utf-8"), now.date())
+    nxt = due.next_time(brief["times"], now)
+    switch = "on" if state.get("on") else "off (paused)"
+    last = _when(state.get("last_run"))
+    told = f"last {last.strftime('%Y-%m-%d %H:%M')} {state.get('last_result', '')}" if last else "never run"
+    upcoming = f"next {nxt.strftime('%a %H:%M')}" if nxt and state.get("on") else "no next run"
+    return f"{name} · {switch} · {upcoming} · {told}"
+
+
+def list_all(now: datetime.datetime) -> int:
+    found = store.names()
+    if not found:
+        print("none yet. Ask Claude to set one up.")
+    for name in found:
+        print(line(name, now))
+    return 0
+
+
+def check(name: str) -> int:
+    """Reaches each web source once; exit 1 when one could not be reached."""
+    brief = automation_brief.parse(store.brief_path(name).read_text(encoding="utf-8"))
+    ways = settings.load()["automations"]["ways_now"]
+    failed = 0
+    for row in brief["access"]:
+        if row["way"] not in ways:
+            print(f"later: {row['source']} needs {row['way']} (not in this version; runs skip it and say so)")
+            continue
+        request = urllib.request.Request(row["link"], headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(request, timeout=20) as answer:  # noqa: S310 - links from the approved brief
+                print(f"reached: {row['source']} (HTTP {answer.status})")
+        except urllib.error.HTTPError as error:
+            failed += 1
+            print(f"not reached: {row['source']} (HTTP {error.code}; the site may refuse scripts but allow the run's "
+                  f"own fetch: the trial shows it)")
+        except (urllib.error.URLError, OSError, ValueError) as error:
+            failed += 1
+            print(f"not reached: {row['source']} ({getattr(error, 'reason', error)})")
+    if shutil.which(settings.load()["timer"]["claude_command"]) is None:
+        failed += 1
+        print("missing: Claude Code (claude) is not on this computer's PATH; runs cannot start")
+    return 1 if failed else 0
+
+
+def switch(name: str, on: bool) -> int:
+    state = store.state(name)
+    if on and not state.get("trial"):
+        print(f"refused: {name} has no approved trial yet: run {name} --trial, show the briefing, then on")
+        return 1
+    if on:
+        # From now: a time that passed before it was switched on is not run.
+        store.update(name, on=True, switched_on=datetime.datetime.now().isoformat(timespec="seconds"))
+    else:
+        store.update(name, on=False)
+    print(f"{name}: {'on' if on else 'off (paused by you)'}")
+    return 0
+
+
+def remove(name: str, briefings: bool) -> int:
+    state, brief = store.state(name), automation_brief.parse(store.brief_path(name).read_text(encoding="utf-8"))
+    shutil.rmtree(store.folder(name))
+    root = pathlib.Path(state.get("research_root") or runlog.base()) / (brief["topic"] or name) / "quick"
+    kept = sorted(root.glob(f"*-{name}.md")) + sorted(root.glob(f"*-{name}-[0-9]*.md"))
+    if briefings:
+        for path in kept:
+            path.unlink()
+        print(f"removed {name} and its {len(kept)} briefings")
+    else:
+        print(f"removed {name}; its {len(kept)} briefings stay in {root.as_posix()}")
+    return 0
+
+
+def _log(text: str) -> None:
+    path = settings.automations_folder() / TICK_LOG
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8", newline="\n") as out:
+        out.write(f"{datetime.datetime.now().isoformat(timespec='seconds')} {text}\n")
+
+
+def _lock() -> bool:
+    """Takes the tick lock; a lock older than two run time limits is a crashed tick's and is taken over."""
+    path = settings.automations_folder() / LOCK
+    path.parent.mkdir(parents=True, exist_ok=True)
+    stale = 2 * settings.load()["automations"]["timeout_minutes"] * 60
+    try:
+        if time.time() - path.stat().st_mtime > stale:
+            path.unlink()
+    except OSError:
+        pass
+    try:
+        handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        return False
+    with os.fdopen(handle, "w", encoding="utf-8") as out:
+        out.write(str(os.getpid()))
+    return True
+
+
+def tick(now: datetime.datetime = None) -> int:
+    """Runs each automation that is on and due, one at a time, under one lock. Never fails the scheduler."""
+    try:
+        if not _lock():
+            _log("skipped: another tick is running")
+            return 0
+        try:
+            for name in store.names():
+                moment = now or datetime.datetime.now()
+                try:
+                    state = store.state(name)
+                    if not state.get("on"):
+                        continue
+                    brief = automation_brief.parse(store.brief_path(name).read_text(encoding="utf-8"), moment.date())
+                    since = max(filter(None, [_when(state.get("last_run")), _when(state.get("switched_on"))]),
+                                default=moment)
+                    slot = due.due(brief["times"], since, moment)
+                    if slot is None:
+                        continue
+                    _log(f"run {name} for {slot.strftime('%Y-%m-%d %H:%M')}")
+                    code = automation_run.start(name, by="timer")
+                    _log(f"ran {name}: exit {code}")
+                except Exception:  # noqa: BLE001 - one broken automation must not stop the others
+                    _log(f"error {name}: " + traceback.format_exc().strip().splitlines()[-1])
+        finally:
+            (settings.automations_folder() / LOCK).unlink(missing_ok=True)
+    except Exception:  # noqa: BLE001 - tick never fails the scheduler
+        try:
+            _log("error: " + traceback.format_exc().strip().splitlines()[-1])
+        except OSError:
+            pass
+    return 0
+
+
+def main(arguments: list) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("add").add_argument("brief")
+    sub.add_parser("list")
+    for name in ("check", "on", "off"):
+        sub.add_parser(name).add_argument("name")
+    one = sub.add_parser("run")
+    one.add_argument("name"), one.add_argument("--trial", action="store_true")
+    two = sub.add_parser("remove")
+    two.add_argument("name"), two.add_argument("--briefings", action="store_true")
+    sub.add_parser("tick")
+    three = sub.add_parser("schedule")
+    three.add_argument("action", choices=("install", "remove", "status"))
+    for name in ("finish", "tokens"):
+        part = sub.add_parser(name)
+        part.add_argument("name"), part.add_argument("run")
+    sub.add_parser("notices")
+    given = parser.parse_args(arguments)
+    if given.command == "tick":
+        return tick()
+    if given.command == "add":
+        return add(given.brief)
+    if given.command == "list":
+        return list_all(datetime.datetime.now())
+    if given.command == "notices":
+        print(json.dumps(notice.take(), ensure_ascii=False))
+        return 0
+    if given.command == "schedule":
+        import scheduler  # here: only schedule needs it
+        return scheduler.main(given.action)
+    if not _exists(given.name):
+        return 1
+    if given.command == "check":
+        return check(given.name)
+    if given.command in ("on", "off"):
+        return switch(given.name, given.command == "on")
+    if given.command == "run":
+        return automation_run.start(given.name, trial=given.trial, by="person")
+    if given.command == "remove":
+        return remove(given.name, given.briefings)
+    if given.command == "finish":
+        return automation_run.finish(given.name, given.run)
+    return automation_run.tokens(given.name, given.run)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

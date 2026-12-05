@@ -151,10 +151,16 @@ def session_count(text: str) -> tuple:
     return weighed(mine, weight), weighed(others, weight), len(paths)
 
 
-def today_sum(day: datetime.date) -> int:
-    """Today's tokens across every run: a finished run its tokens used, a run still going its full ceiling."""
+def today_sum(day: datetime.date, root: pathlib.Path = None) -> int:
+    """Today's tokens across every run: a finished run its tokens used, a run still going its full ceiling.
+
+    Every automation's runs count too (design automations.md: the daily cap covers research and automations).
+    root is the research folder (default: the research_root setting), for an automation that keeps its own.
+    """
     total = 0
-    for log in base().glob("*/notes/*/run-log.md"):
+    logs = list((root or base()).glob("*/notes/*/run-log.md"))
+    logs += list(settings.automations_folder().glob("*/runs/*/run-log.md"))
+    for log in logs:
         text = log.read_text(encoding="utf-8")
         start = STARTED.search(text)
         if not start or not start.group(1).startswith(day.isoformat()):

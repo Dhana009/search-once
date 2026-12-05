@@ -1,0 +1,44 @@
+---
+name: automations
+description: Sets up, lists, runs, switches on or off, and removes search-once automations, agents on a schedule on the person's own computer that look across the sources they name and bring back a short personal briefing (for example a daily AI briefing). Use when the person asks for an automation, a daily or twice-daily briefing or digest on a field, to keep them current on something on a schedule, or to see, pause, resume, change or remove one.
+---
+
+# Automations
+
+An automation runs on the person's own computer at the times they set, searches only the places they name, keeps the
+few items that matter by their own weights, and writes a briefing into the research folder
+(`<research_root>/<topic>/quick/`). One hub notice per briefing; plugboard's relay may carry it to their phone.
+
+Every command: `"<python>" "<plugin>/scripts/automate.py" <command>` (`<python>` is the plugin's own Python,
+`${CLAUDE_PLUGIN_DATA}/venv/bin/python`, or `venv/Scripts/python.exe` on Windows; `<plugin>` is
+`${CLAUDE_PLUGIN_ROOT}`). Run `setup.py check` first, as the research skill does.
+
+## Setting one up: talk, check, trial, on
+
+1. **Talk.** Copy `<plugin>/skills/automations/brief-template.md` to a file in the research folder and fill it from
+   the person's words; ask only for what is missing, one thing at a time. Show the default Worth it criteria and
+   let them keep, reweight or replace them. `brief-example-ai-briefing.md` is a finished one. Access lists every
+   source with its link and way: `web` today; `neo` and `apify` (signed-in sites) come in a later version and
+   are skipped, so say so.
+2. **Check the brief:** `"<python>" "<plugin>/scripts/brief.py" check <brief.md>` until it says complete, then
+   `automate.py add <brief.md>`. It keeps the brief in the automations folder, off.
+3. **Check access:** `automate.py check <name>`. For each source not reached, say why in plain words and what the
+   person can do; install nothing without their yes.
+4. **Trial:** `automate.py run <name> --trial` (a few minutes; it runs on its own). Show the person the briefing
+   it prints. A trial sends no notice.
+5. **On, only on their yes:** `automate.py on <name>`. Then the scheduler entry, once per computer, also only on
+   their yes: `automate.py schedule status`, and `automate.py schedule install` if it is not there. Say what it
+   does: every 30 minutes and at login it checks which automation is due; a time missed while the computer was off
+   runs once when it is back.
+
+## Afterwards
+
+* `automate.py list`: each one, on or off, next and last run.
+* Pause or resume: `off <name>` / `on <name>`. Change the brief: edit it, `brief.py check`, `add` it again (the
+  state stays). A Never entry may end "(until YYYY-MM-DD)" or "(paused)"; "less like this" adds a Never line.
+* For one day only, other weights or count: write `today.json` in the automation's folder:
+  `{"date": "YYYY-MM-DD", "weights": {"<criterion>": <weight>}, "count": <n>}`; it is ignored after that day.
+* Remove: `remove <name>`. Its briefings stay in the research folder; ask before `remove <name> --briefings`.
+
+Costs: each run stops at its Size (ultra-light: 300k tokens, a dollar stop of about $0.90), and the daily token cap
+covers research and automations together.

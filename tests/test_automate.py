@@ -1,0 +1,209 @@
+"""Tests for scripts/automate.py, automation_run.py, store.py and notice.py: the automation's life, end to end.
+
+Claude Code is replaced by a stand-in that writes what a real run writes (candidates.json, a session record) and
+calls finish as the prompt says, so no test starts a real session or touches the network. Each test names its harm.
+"""
+
+import contextlib
+import datetime
+import io
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+import unittest.mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
+import automate  # noqa: E402
+import automation_run  # noqa: E402
+import notice  # noqa: E402
+import settings  # noqa: E402
+import store  # noqa: E402
+
+EXAMPLE = (settings.PLUGIN_ROOT / "skills/automations/brief-example-ai-briefing.md").read_text(encoding="utf-8")
+FULL = {"Fits what you care about (Look for)": 2, "You can use it, or it changes something you do": 2,
+        "New to you": 2, "Covered by several independent sources": 1, "From the maker or a trusted source": 1,
+        "Fresh (since the last run)": 2}
+
+
+def say(function, *arguments):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = function(*arguments)
+    return code, out.getvalue()
+
+
+class AutomateTest(unittest.TestCase):
+    """Add, trial, on, run, briefing, notice, off, remove: the person's whole journey in code."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        here = pathlib.Path(self.tmp.name)
+        self.here = here
+        os.environ["CLAUDE_PLUGIN_DATA"] = str(here / "data")
+        os.environ["CLAUDE_CONFIG_DIR"] = str(here / "claude")
+        own = here / "own.json"
+        own.write_text(json.dumps({"research_root": str(here / "research"),
+                                   "automations": {"folder": str(here / "autos")}}), encoding="utf-8")
+        os.environ[settings.USER_ENV] = str(own)
+        self.brief = here / "brief.md"
+        self.brief.write_text(EXAMPLE, encoding="utf-8")
+        self.items = [{"line": "Tool A reads PDFs for agents", "link": "https://a.dev", "category": "tool",
+                       "date": datetime.datetime.now().astimezone().isoformat(), "scores": FULL, "reason": "you use PDFs"},
+                      {"line": "Weak thing", "link": "https://w.dev", "category": "misc", "scores": {}, "reason": "-"}]
+        self.commands = []
+        patcher = unittest.mock.patch.object(automation_run.subprocess, "run", side_effect=self.fake_claude)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self):
+        for name in ("CLAUDE_PLUGIN_DATA", "CLAUDE_CONFIG_DIR", settings.USER_ENV):
+            os.environ.pop(name, None)
+        self.tmp.cleanup()
+
+    def fake_claude(self, command, **_):
+        """What a real run leaves: a session record with one model call, candidates.json, then finish."""
+        self.commands.append(command)
+        session = command[command.index("--session-id") + 1]
+        name, run = command[2].split("finish ")[-1].split()[:2]
+        record = self.here / "claude" / "projects" / "p" / f"{session}.jsonl"
+        record.parent.mkdir(parents=True, exist_ok=True)
+        call = {"type": "assistant", "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "message": {"id": "m1", "usage": {"input_tokens": 1000, "output_tokens": 500}}}
+        record.write_text(json.dumps(call) + "\n", encoding="utf-8")
+        if self.items is not None:
+            path = automation_run.run_folder(name, run) / automation_run.CANDIDATES
+            path.write_text(json.dumps({"candidates": self.items, "skipped": []}), encoding="utf-8")
+            if getattr(self, "calls_finish", True):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    automation_run.finish(name, run)
+        return subprocess.CompletedProcess(command, 0)
+
+    def added(self):
+        self.assertEqual(say(automate.add, str(self.brief))[0], 0)
+
+    def test_add_keeps_the_research_root_and_starts_off(self):
+        # Guards: a timer run writing briefings into whatever folder the scheduler starts in; an unapproved
+        # automation running on its own.
+        code, out = say(automate.add, str(self.brief))
+        self.assertEqual(code, 0, out)
+        state = store.state("ai-briefing")
+        self.assertFalse(state["on"])
+        self.assertEqual(state["research_root"], (self.here / "research").resolve().as_posix())
+        self.assertEqual(say(automate.switch, "ai-briefing", True)[0], 1)  # no trial yet: refused
+
+    def test_an_incomplete_brief_is_refused(self):
+        # Guards: a broken brief scheduled.
+        self.brief.write_text(EXAMPLE.replace("Count: 5", "Count: lots"), encoding="utf-8")
+        code, out = say(automate.add, str(self.brief))
+        self.assertEqual(code, 1)
+        self.assertIn("Count", out)
+        self.assertEqual(store.names(), [])
+
+    def test_trial_then_on_then_a_run_sends_one_notice(self):
+        # Guards: the person's journey failing anywhere between setup and the first notice on their phone.
+        self.added()
+        code, out = say(automation_run.start, "ai-briefing", True, "person")
+        self.assertEqual(code, 0, out)
+        state = store.state("ai-briefing")
+        trial = pathlib.Path(state["trial"]["briefing"])
+        self.assertTrue(trial.is_file())
+        self.assertEqual(notice.take(), [])  # a trial is shown in the chat, never sent
+        self.assertEqual(say(automate.switch, "ai-briefing", True)[0], 0)
+        self.items[0] = dict(self.items[0], link="https://b.dev", line="Tool B")
+        self.assertEqual(say(automation_run.start, "ai-briefing")[0], 0)
+        sent = notice.take()
+        self.assertEqual(len(sent), 1)
+        self.assertEqual((sent[0]["topic"], sent[0]["level"], sent[0]["title"]),
+                         ("search-once.briefing.result", "info", "ai-briefing: 1 pick"))
+        self.assertIn("Tool B", sent[0]["body"])
+        self.assertEqual(notice.take(), [])  # sent once
+        briefing = pathlib.Path(sent[0]["url"])
+        text = briefing.read_text(encoding="utf-8")
+        self.assertEqual(briefing.parent.resolve(), (self.here / "research" / "ai-briefing" / "quick").resolve())
+        self.assertIn("- Weak thing (https://w.dev)", text)  # Also seen keeps all found
+        self.assertIn("Tokens: 1500 of 300000", text)
+        self.assertIn("X (neo: a later version)", text)
+        readme = (self.here / "research" / "ai-briefing" / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"(quick/{briefing.name})", readme)
+
+    def test_nothing_is_sent_twice(self):
+        # Guards: the same item sent on two days (goal 3).
+        self.added()
+        store.update("ai-briefing", trial={"run": "x"})
+        say(automation_run.start, "ai-briefing")
+        self.assertEqual(len(notice.take()), 1)
+        say(automation_run.start, "ai-briefing", False, "timer", datetime.datetime.now() + datetime.timedelta(seconds=2))
+        self.assertEqual(notice.take(), [])  # same link again: sent before, no picks, no notice
+        self.assertIn("done: 0 picks", store.state("ai-briefing")["last_result"])
+
+    def test_the_run_gets_only_narrow_tools(self):
+        # Guards: an unwatched run that reads strangers' pages getting a shell, the browser, or any site.
+        self.added()
+        say(automation_run.start, "ai-briefing", True, "person")
+        command = self.commands[0]
+        tools = command[command.index("--allowedTools") + 1].split(",")
+        self.assertIn("--strict-mcp-config", command)  # no MCP servers: no logged-in browser
+        self.assertIn("WebFetch(domain:news.ycombinator.com)", tools)
+        self.assertNotIn("WebFetch(domain:x.com)", tools)  # neo rows are never fetched
+        self.assertFalse([t for t in tools if t.startswith("Bash") and "automate.py" not in t])
+        self.assertFalse([t for t in tools if t in ("Bash", "WebFetch", "Write", "Edit", "Agent")])
+        writes = [t for t in tools if t.startswith("Write")]
+        self.assertEqual(len(writes), 1)
+        self.assertIn("/runs/", writes[0])
+        self.assertEqual(command[command.index("--max-budget-usd") + 1], "0.9")
+
+    def test_a_run_that_forgets_finish_is_finished_in_code(self):
+        # Guards: a briefing lost because the model ended before its last command.
+        self.added()
+        self.calls_finish = False
+        self.assertEqual(say(automation_run.start, "ai-briefing", True, "person")[0], 0)
+        self.assertIn("done", store.state("ai-briefing")["last_result"])
+
+    def test_a_run_with_nothing_found_fails_with_a_notice(self):
+        # Guards: a silent failure (the old digest failed for two days and nobody knew).
+        self.added()
+        self.items = None
+        code, _ = say(automation_run.start, "ai-briefing")
+        self.assertEqual(code, 1)
+        sent = notice.take()
+        self.assertEqual((sent[0]["level"], sent[0]["topic"]), ("error", "search-once.briefing.failed"))
+        self.assertTrue(store.state("ai-briefing")["last_result"].startswith("failed:"))
+
+    def test_the_daily_cap_stops_a_run_before_it_starts(self):
+        # Guards: automations spending past the person's daily cap (goal 3).
+        self.added()
+        own = json.loads(pathlib.Path(os.environ[settings.USER_ENV]).read_text(encoding="utf-8"))
+        own["daily_cap_tokens"] = 100000
+        pathlib.Path(os.environ[settings.USER_ENV]).write_text(json.dumps(own), encoding="utf-8")
+        code, out = say(automation_run.start, "ai-briefing")
+        self.assertEqual(code, 1)
+        self.assertIn("daily token cap", out)
+        self.assertEqual(self.commands, [])
+
+    def test_automation_runs_count_in_the_daily_sum(self):
+        # Guards: research and automations each spending a full day's cap.
+        import runlog
+        self.added()
+        say(automation_run.start, "ai-briefing", True, "person")
+        self.assertEqual(runlog.today_sum(datetime.date.today()), 1500)
+
+    def test_off_list_and_remove(self):
+        # Guards: a paused automation still shown as on; remove deleting briefings the person did not agree to.
+        self.added()
+        say(automation_run.start, "ai-briefing", True, "person")
+        say(automate.switch, "ai-briefing", True)
+        self.assertIn("ai-briefing · on · next", say(automate.list_all, datetime.datetime.now())[1])
+        say(automate.switch, "ai-briefing", False)
+        self.assertIn("off (paused)", say(automate.list_all, datetime.datetime.now())[1])
+        code, out = say(automate.remove, "ai-briefing", False)
+        self.assertIn("1 briefings stay", out)
+        self.assertEqual(store.names(), [])
+        self.assertEqual(len(list((self.here / "research" / "ai-briefing" / "quick").glob("*.md"))), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

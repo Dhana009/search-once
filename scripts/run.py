@@ -2,6 +2,7 @@
 
 Command:
   "<python>" "<plugin>/scripts/run.py" --topic <topic> --report <report> --brief <approved brief> [--by timer|program]
+  "<python>" "<plugin>/scripts/run.py" --automation <name> [--trial]   (one automation run: automation_run.py)
 
 It checks the brief first (an unapproved brief is refused and logged, and nothing starts), then runs Claude Code
 headless with this plugin, the coordinator's model and effort from the settings, and only the tools the settings allow
@@ -136,11 +137,18 @@ def outcome(topic: str, report: str, by: str, brief_path: str, started: datetime
 def main(arguments: list) -> int:
     """Runs the command; gives the exit code."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--topic", required=True)
-    parser.add_argument("--report", required=True)
-    parser.add_argument("--brief", required=True)
+    parser.add_argument("--automation", help="run this automation once (automate.py run is the same)")
+    parser.add_argument("--trial", action="store_true", help="with --automation: a trial the person approves")
+    parser.add_argument("--topic")
+    parser.add_argument("--report")
+    parser.add_argument("--brief")
     parser.add_argument("--by", choices=("timer", "program"), default="timer")
     given = parser.parse_args(arguments)
+    if given.automation:
+        import automation_run  # here: it imports this file
+        return automation_run.start(given.automation, trial=given.trial, by=given.by)
+    if not (given.topic and given.report and given.brief):
+        parser.error("--topic, --report and --brief are needed (or --automation <name>)")
     return start(given.topic, given.report, given.brief, given.by)
 
 

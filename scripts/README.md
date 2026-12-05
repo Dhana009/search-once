@@ -10,6 +10,11 @@ Each runs with the plugin's own Python: `"${CLAUDE_PLUGIN_DATA}/venv/bin/python"
 | `brief.py` | `check <brief.md>`: the brief gate; names every part still missing, or says the brief is complete; a brief with the line `automation v1` is checked as an automation brief |
 | `rank.py` | ranks a briefing's candidates in code (design 4b): merge by link, drop seen and Never, score 0 to 10 by the brief's weights, halve by age, pick by relevance minus repetition (MMR) at or above the minimum, at most the count and at most so many per category; the rest is Also seen |
 | `briefing.py` | writes the briefing file in `<research_root>/<topic>/quick/`, its line at the top of the topic README's `## Quick`, `seen.json` (links sent) and reads `today.json` (one-day weights or count) |
+| `automate.py` | the front door for automations: `add`, `list`, `check`, `run [--trial]`, `on`, `off`, `remove`, `tick`, `schedule install\|remove\|status`; and, for the run and the hub, `finish`, `tokens`, `notices` |
+| `automation_run.py` | one automation run: checks the brief and the daily cap, runs Claude Code headless with only WebSearch, WebFetch of the brief's web sites and its own two commands (no MCP servers, so never the logged-in browser), a dollar stop from its token ceiling; `finish` ranks in code and writes the briefing, seen.json, the log's end and the notice |
+| `store.py` | where each automation's files live (`<automations folder>/<name>/`) and its `state.json` |
+| `due.py` | when an automation is due: a time passed since its last run (a missed time runs once) and the next time |
+| `notice.py` | the hub notices a briefing leaves (`notices.json`), each sent once |
 | `automation_brief.py` | reads and checks an automation brief ("automation v1"): its parts as values (criteria, Never with end dates, Bring back, When, Size, Access, Topic), and every problem in plain words |
 | `runlog.py` | the run log and the cost caps: `start` (refuses an unapproved brief or a full day), `tokens` (counts the run's tokens from Claude Code's records of the session, coordinator and workers; says stop at the ceiling, the reading share or the daily cap, or when the records cannot be read), `note`, `end`, `today` |
 | `claims.py` | the claim check and the audit as files for a fresh checker: `input`, `apply`, `audit`, `count` |

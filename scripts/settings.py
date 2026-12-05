@@ -5,6 +5,7 @@ What is in this file:
 - load: every setting, the person's values laid over the defaults.
 - user_file: where the person's own settings live.
 - home_values: the values set on plugboard's Home (plugin.json userConfig), as hook.sh wrote them.
+- automations_folder: where the automations live (setting automations.folder, from the person's home folder).
 
 Why: every value that may change lives in one place (requirements R14); a person changes a value in their own file,
 never in the plugin. Keys never go in either file: a paid service names the environment variable holding its key
@@ -87,6 +88,15 @@ def key_shaped(value) -> list:
     if isinstance(value, list):
         return [found for item in value for found in key_shaped(item)]
     return [value] if isinstance(value, str) and KEY_SHAPE.match(value) else []
+
+
+def automations_folder() -> pathlib.Path:
+    """The folder holding every automation: automations.folder, read from the person's home folder unless absolute.
+
+    Not the plugin's data folder: uninstalling the plugin deletes that, and automations must outlive it.
+    """
+    folder = pathlib.Path(load()["automations"]["folder"]).expanduser()
+    return folder if folder.is_absolute() else pathlib.Path.home() / folder
 
 
 def load() -> dict:
