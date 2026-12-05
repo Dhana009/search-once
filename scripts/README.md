@@ -7,7 +7,8 @@ Each runs with the plugin's own Python: `"${CLAUDE_PLUGIN_DATA}/venv/bin/python"
 | `settings.py` | reads the defaults and the person's own settings; refuses a value shaped like a key |
 | `prepare.py` | the 12 checks of `research-output v2`: `check <topic> <report>` (all, or `--round`), `source <topic> <report> <file>` and `note <topic> <report> <id>…` (checks 1-3, reporting only) |
 | `save.py` | `<topic> <link> --kind <paper/web/video/github/book>`: reuses a fresh saved copy or fetches with the free tool for the kind; PDFs as two texts and the PDF; checks the page is real (a web page that is not: Obscura, when Browser is Obscura); writes the index row with fingerprints, licence and Private; refuses bad addresses; logs every fetch |
-| `brief.py` | `check <brief.md>`: the brief gate; names every part still missing, or says the brief is complete |
+| `brief.py` | `check <brief.md>`: the brief gate; names every part still missing, or says the brief is complete; a brief with the line `automation v1` is checked as an automation brief |
+| `automation_brief.py` | reads and checks an automation brief ("automation v1"): its parts as values (criteria, Never with end dates, Bring back, When, Size, Access, Topic), and every problem in plain words |
 | `runlog.py` | the run log and the cost caps: `start` (refuses an unapproved brief or a full day), `tokens` (counts the run's tokens from Claude Code's records of the session, coordinator and workers; says stop at the ceiling, the reading share or the daily cap, or when the records cannot be read), `note`, `end`, `today` |
 | `claims.py` | the claim check and the audit as files for a fresh checker: `input`, `apply`, `audit`, `count` |
 | `run.py` | starts a run with no person present (a timer or another program): checks the brief first, then runs Claude Code headless on the coordinator's model with only the allowed tools |

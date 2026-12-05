@@ -1,0 +1,68 @@
+# Automation: <fill: short name, letters, digits and dashes>
+
+automation v1
+
+An automation's brief: what it looks for, where, how it picks, and when it runs (design: automations.md, the contract).
+Setup writes it from the person's words and asks only for what is missing. Check it with
+`"<python>" "<plugin>/scripts/brief.py" check <path to brief.md>`, then `automate.py add <brief.md>`.
+Times are the computer's own clock. Every part below is needed except Topic.
+
+## Your words
+
+<fill: what the person asked, in their own words>
+
+## Look for
+
+<fill: the kinds of things to bring back, one per line>
+
+## Where
+
+<fill: the places to look, one per line, in plain words>
+
+## Worth it
+
+How each item is scored: every criterion scores 0, 1 or 2, times its weight; the total is put on a 0 to 10 scale.
+Reweight, replace or add rows with the person.
+
+| Criterion | Weight |
+|---|---|
+| Fits what you care about (Look for) | 3 |
+| You can use it, or it changes something you do | 2 |
+| New to you | 2 |
+| Covered by several independent sources | 1 |
+| From the maker or a trusted source | 1 |
+| Fresh (since the last run) | 1 |
+
+## Never
+
+<fill: what never to bring back, one per line starting "- "; an entry may end "(until YYYY-MM-DD)" or "(paused)">
+
+## Bring back
+
+Count: 5
+Minimum score: 5
+Most per category: 2
+
+## When
+
+<fill: one time per line, "- HH:MM", optionally followed by days such as "mon,wed,fri"; no days means every day>
+
+## Size
+
+ultra-light
+
+## Access
+
+One row per source the run may read. Way: web (a public page), neo (a signed-in page in BrowserOS neo) or apify.
+
+| Source | Link | Way |
+|---|---|---|
+| <fill: source name> | <fill: https://…> | <fill: web, neo or apify> |
+
+## Report to
+
+hub notice
+
+## Topic
+
+<fill: the research topic the briefings go to, or "none" to use the automation's name>

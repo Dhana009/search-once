@@ -1,0 +1,128 @@
+"""Tests for scripts/automation_brief.py and brief.py check on an automation brief ("automation v1").
+
+Each test names the harm it guards.
+"""
+
+import contextlib
+import datetime
+import io
+import os
+import pathlib
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
+import automation_brief  # noqa: E402
+import brief  # noqa: E402
+import settings  # noqa: E402
+
+EXAMPLE = (settings.PLUGIN_ROOT / "skills/automations/brief-example-ai-briefing.md").read_text(encoding="utf-8")
+TEMPLATE = (settings.PLUGIN_ROOT / "skills/automations/brief-template.md").read_text(encoding="utf-8")
+
+
+def check(text: str) -> tuple:
+    """brief.py check on text: (exit code, output)."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = pathlib.Path(folder) / "brief.md"
+        path.write_text(text, encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = brief.main(["check", str(path)])
+    return code, out.getvalue()
+
+
+class AutomationBriefTest(unittest.TestCase):
+    """Only a complete automation brief passes, and code reads it the same way every time."""
+
+    def setUp(self):
+        os.environ["CLAUDE_PLUGIN_DATA"] = tempfile.mkdtemp()  # the person's Home switches never reach a test
+
+    def tearDown(self):
+        os.environ.pop("CLAUDE_PLUGIN_DATA", None)
+
+    def test_the_ai_briefing_passes(self):
+        # Guards: the first automation (the AI digest) refused by its own check, so it could never be added.
+        code, out = check(EXAMPLE)
+        self.assertEqual(code, 0, out)
+        self.assertIn("Automation brief complete: ai-briefing", out)
+
+    def test_the_blank_template_names_every_fill(self):
+        # Guards: a half-written brief added and run on a schedule with parts still to fill.
+        code, out = check(TEMPLATE)
+        self.assertEqual(code, 1)
+        fills = [line for line in TEMPLATE.splitlines() if "<fill" in line]
+        self.assertEqual(out.count("still to fill"), len(fills))
+
+    def test_each_broken_part_is_named(self):
+        # Guards: a brief that would schedule nothing, read no source or rank with no rule passing the check.
+        cases = {
+            "- 10:00\n- 18:00": ("- 25:00", "is not a time"),
+            "Count: 5": ("Count: none", "Count"),
+            "| X | https://x.com/home | neo |": ("| X | x.com | neo |", "needs a link"),
+            "| Little Might | https://littlemight.com/writing/ | web |":
+                ("| Little Might | https://littlemight.com/writing/ | email |", "way must be"),
+            "# Automation: ai-briefing": ("# Automation: AI Briefing!", "lower-case"),
+            "## Report to\n\nhub notice": ("## Report to\n\nan email", "Report to"),
+            "## Size\n\nultra-light": ("## Size\n\nhuge", "Size"),
+            "- 18:00": ("- 18:00 funday", "unknown day"),
+        }
+        for good, (bad, said) in cases.items():
+            with self.subTest(bad=bad):
+                self.assertIn(good, EXAMPLE)
+                code, out = check(EXAMPLE.replace(good, bad))
+                self.assertEqual(code, 1, out)
+                self.assertIn(said, out)
+
+    def test_without_the_version_line_it_is_not_an_automation(self):
+        # Guards: a brief with no version line run as an automation (its contract version unknown).
+        bare = EXAMPLE.replace("automation v1\n", "\n")
+        self.assertEqual(check(bare)[0], 1)
+        self.assertIn("version line", " ".join(automation_brief.problems(bare)))
+
+    def test_a_missing_part_is_named_but_topic_is_optional(self):
+        # Guards: a brief with no Never part sending what the person banned; a brief refused for an optional part.
+        no_never = EXAMPLE.replace("## Never", "## Not a part")
+        self.assertIn("part missing: Never", check(no_never)[1])
+        no_topic = EXAMPLE.split("## Topic")[0]
+        self.assertEqual(check(no_topic)[0], 0)
+        self.assertEqual(automation_brief.parse(no_topic)["topic"], "")
+
+    def test_parse_reads_the_contract(self):
+        # Guards: ranking, the schedule and the fetch list reading different values from the one the person approved.
+        found = automation_brief.parse(EXAMPLE)
+        self.assertEqual(found["count"], 5)
+        self.assertEqual(found["minimum_score"], 5.0)
+        self.assertEqual(found["most_per_category"], 2)
+        self.assertEqual([(t["hour"], t["minute"]) for t in found["times"]], [(10, 0), (18, 0)])
+        self.assertEqual(found["ceiling"], 300000)
+        self.assertEqual(sum(c["weight"] for c in found["criteria"]), 10)
+        self.assertEqual(found["topic"], "ai-briefing")
+        self.assertNotIn("x.com", automation_brief.domains(found))  # neo rows are never fetched on the web
+        self.assertIn("news.ycombinator.com", automation_brief.domains(found))
+
+    def test_never_entries_end_and_pause(self):
+        # Guards: a muted topic staying muted forever after its end date, or a paused entry still filtering.
+        text = EXAMPLE.replace("- funding, valuations, hiring, executive drama",
+                               "- funding (until 2026-12-10)\n- crypto (paused)")
+        found = automation_brief.parse(text, datetime.date(2026, 12, 6))
+        self.assertIn("funding", found["never"])
+        self.assertNotIn("crypto", " ".join(found["never"]))
+        self.assertNotIn("funding", automation_brief.parse(text, datetime.date(2026, 12, 11))["never"])
+
+    def test_size_as_a_token_count(self):
+        # Guards: a person's own ceiling ("200k") read as no ceiling at all.
+        values = settings.load()
+        self.assertEqual(automation_brief.size_ceiling("200k", values), 200000)
+        self.assertEqual(automation_brief.size_ceiling("150000 tokens", values), 150000)
+        self.assertEqual(automation_brief.size_ceiling("light", values), values["depths"]["light"]["token_ceiling"])
+
+    def test_a_research_brief_is_not_read_as_an_automation(self):
+        # Guards: the research gate switched off for research briefs by the new automation check.
+        research = (settings.PLUGIN_ROOT / "skills/research/brief-example-good.md").read_text(encoding="utf-8")
+        self.assertFalse(automation_brief.is_automation(research))
+        self.assertIn("Brief complete", check(research)[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

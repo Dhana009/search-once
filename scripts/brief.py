@@ -7,6 +7,8 @@ and confirmation and then it's automatic."
 
 Command (run from the project folder):
   "<python>" "<plugin>/scripts/brief.py" check <brief.md>
+      A brief with the line "automation v1" is an automation's brief and is checked against its own template
+      (automation_brief.py); exit 0 with "Automation brief complete: …", else 1 naming each problem.
       Exits 0 with "Brief complete: …" when every part is filled and the person's
       go is written in the Approval part. Exits 1 otherwise, naming each
       part still missing; when only the approval is missing it says the
@@ -137,6 +139,21 @@ def _coin_problems(found: dict) -> list:
     return missing
 
 
+def _check_automation(text: str) -> int:
+    """The automation brief check ("automation v1"); gives the exit code."""
+    import automation_brief
+    missing = automation_brief.problems(text)
+    if missing:
+        print("Automation brief not complete:")
+        for problem in missing:
+            print(f"- {problem}")
+        return 1
+    found = automation_brief.parse(text)
+    print(f"Automation brief complete: {found['name']}, {len(found['access'])} sources, "
+          f"{len(found['times'])} run times.")
+    return 0
+
+
 def main(arguments: list) -> int:
     """Runs the check; gives the exit code."""
     if len(arguments) != 2 or arguments[0] != "check":
@@ -146,8 +163,11 @@ def main(arguments: list) -> int:
     if not brief.is_file():
         print(f"no brief at {brief}")
         return 1
-    template = settings.PLUGIN_ROOT / RESEARCH["template"]
     text = brief.read_text(encoding="utf-8")
+    import automation_brief  # here, not at the top: automation_brief reads parts() from this file
+    if automation_brief.is_automation(text):
+        return _check_automation(text)
+    template = settings.PLUGIN_ROOT / RESEARCH["template"]
     missing = problems(text, template.read_text(encoding="utf-8"))
     approval = RESEARCH["approval_part"]
     if missing and all(item.startswith(approval) for item in missing):
