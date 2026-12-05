@@ -2,26 +2,44 @@
   "_about": "Every value search-once uses that may change. Defaults ship here; a person overrides any of them in their own file (settings.py: SEARCH_ONCE_SETTINGS, else ~/.config/search-once/settings.json). Keys never go here: a paid service names the environment variable that holds its key. Three values are also switches on plugboard's Home (plugin.json userConfig: Depth, Daily token cap, Browser); settings.py lays a value set there over these defaults, and the person's own file over both. browser: obscura (a page the usual saver cannot read is opened in Obscura) or neo (it goes to BrowserOS neo, the logged-in browser).",
   "research_root": "research",
   "depths": {
+    "_about": "Each depth's size, chosen by the person (the brief's Depth part, or the Depth switch on Home when none is named). run false: Claude answers alone with no run, brief or workers (searches and pages are its limits). skip: the research skill's steps this depth leaves out. coordinator_writes: Claude writes the short report itself, no writer worker. minutes: what the person is told before it starts. confirm: how many times the person is asked before a run starts. Sizes scale from one measured run (10 sources, 2.6M tokens, 2026-12-05) and are guesses until each depth has run.",
+    "ultra-light": {
+      "run": false,
+      "searches": 5,
+      "sources": 5,
+      "minutes": "about 5",
+      "confirm": 0
+    },
     "light": {
+      "rounds": 1,
+      "helpers": 1,
+      "sources": 5,
+      "token_ceiling": 800000,
+      "skip": [5, 6, 8],
+      "coordinator_writes": true,
+      "minutes": "10 to 15",
+      "confirm": 1
+    },
+    "medium": {
       "rounds": 1,
       "helpers": 2,
       "sources": 10,
-      "token_ceiling": 1000000
+      "token_ceiling": 3000000,
+      "skip": [6],
+      "minutes": "25 to 30",
+      "confirm": 2
     },
-    "medium": {
+    "deep": {
       "rounds": 2,
       "helpers": 4,
       "sources": 30,
-      "token_ceiling": 2500000
-    },
-    "deep": {
-      "rounds": 4,
-      "helpers": 8,
-      "sources": 70,
-      "token_ceiling": 5000000
+      "token_ceiling": 5000000,
+      "skip": [],
+      "minutes": "60 or more",
+      "confirm": 2
     }
   },
-  "default_depth": "medium",
+  "default_depth": "light",
   "tokens_per_source": 65000,
   "daily_cap_tokens": 6000000,
   "token_count": {
@@ -169,8 +187,8 @@
     "timeout_minutes": 180,
     "max_budget_usd": {
       "_about": "A hard stop for a run with nobody watching: Claude Code's --max-budget-usd, which counts everything the run spends, the coordinator included (the token ceilings count the coordinator and every worker, from the session's records). Set from each depth's token_ceiling at about $3 per million tokens: Claude Sonnet 5.5 is $2 per million input and $10 per million output (Anthropic's model table, cached 2026-11-03), so this allows some output. A guess to settle with measured runs.",
-      "light": 3,
-      "medium": 7.5,
+      "light": 2.4,
+      "medium": 9,
       "deep": 15
     }
   },

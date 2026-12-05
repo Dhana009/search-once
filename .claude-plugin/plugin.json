@@ -1,6 +1,6 @@
 {
   "name": "search-once",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Search once, keep it: researches anything the same careful way every time, saves every source it reads, and checks that every claim leads back to the exact sentence. Ships no research; free by default.",
   "author": {
     "name": "research plugin authors"
@@ -29,24 +29,25 @@
     "depth": {
       "type": "string",
       "title": "Depth",
-      "description": "How big a research run is when you name no depth: light (about 10 sources), medium (about 30), deep (about 70).",
+      "description": "How big research is when you name no depth: ultra-light (Claude alone, about 5 min), light (5 sources, 10 to 15 min), medium (10 sources, 25 to 30 min), deep (30 sources, an hour or more).",
       "options": [
+        "ultra-light",
         "light",
         "medium",
         "deep"
       ],
-      "default": "medium"
+      "default": "light"
     },
     "daily_token_cap": {
       "type": "number",
       "title": "Daily token cap",
-      "description": "Millions of tokens all research runs may use in a day; a run that would pass it does not start.",
+      "description": "Millions of tokens the runs under one research folder may use in a day (runs started from different folders each get their own day); a run that would pass it does not start.",
       "default": 6
     },
     "browser": {
       "type": "string",
       "title": "Browser",
-      "description": "For a page the usual reader cannot read: Obscura (installed with search-once, no logins) or BrowserOS neo (your logged-in browser; /search-once:setup helps set it up).",
+      "description": "For a page the usual reader cannot read: Obscura (optional, installed only if you say yes in /search-once:setup; no logins) or BrowserOS neo (your logged-in browser; /search-once:setup helps set it up).",
       "options": [
         "Obscura",
         "BrowserOS neo"

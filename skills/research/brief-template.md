@@ -58,7 +58,7 @@ nothing, so it never becomes a coin>
 
 ## Depth
 
-<fill: light, medium or deep. Light: 1 round, up to 10 sources; medium: 2 rounds, up to 30; deep: up to 4 rounds, up to 70. Leave "medium" if unsure.>
+<fill: light, medium or deep (sizes in the plugin's settings, "depths": light 5 sources and 1 reader; medium 10 sources; deep 30 sources and 2 rounds). Leave "light" if unsure.>
 
 ## Approval
 

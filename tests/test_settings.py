@@ -41,7 +41,8 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(values["paid_services"], {})
         for role in values["models"].values():
             self.assertEqual((role["model"], role["effort"]), ("sonnet", "medium"))
-        self.assertEqual(set(values["depths"]), {"light", "medium", "deep"})
+        self.assertEqual({name for name in values["depths"] if not name.startswith("_")},
+                         {"ultra-light", "light", "medium", "deep"})
 
     def test_persons_values_lie_over_the_defaults(self):
         # Guards: a person's change lost, or a nested default wiped out.
@@ -50,7 +51,7 @@ class SettingsTest(unittest.TestCase):
         values = settings.load()
         self.assertEqual(values["research_root"], "notes/research")
         self.assertEqual(values["depths"]["light"]["rounds"], 2)
-        self.assertEqual(values["depths"]["light"]["sources"], 10)
+        self.assertEqual(values["depths"]["light"]["sources"], 5)
 
     def test_the_home_switches_reach_the_settings_and_the_persons_file_wins(self):
         # Guards: a switch on plugboard's Home that does nothing, or one that silently undoes the person's own file.

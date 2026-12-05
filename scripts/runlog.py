@@ -189,8 +189,10 @@ def start(topic: str, report: str, brief_path: str, by: str, depth: str = "", no
     if missing:
         return refuse(by, brief_path, "brief not approved or not complete: " + "; ".join(missing[:3]))
     depth = depth or brief_depth(text) or values["default_depth"]
-    if depth not in values["depths"]:
+    if depth.startswith("_") or depth not in values["depths"]:
         return refuse(by, brief_path, f"unknown depth {depth}")
+    if values["depths"][depth].get("run", True) is False:
+        return refuse(by, brief_path, f"{depth} needs no run: answer directly (research skill, 'Depth')")
     ceiling = values["depths"][depth]["token_ceiling"]
     day = today_sum(now.date())
     if day + ceiling > values["daily_cap_tokens"]:
@@ -216,7 +218,8 @@ def start(topic: str, report: str, brief_path: str, by: str, depth: str = "", no
 def brief_depth(text: str) -> str:
     """The depth named in the brief's Depth part, or ""."""
     part = brief_gate.parts(text).get(settings.load()["brief"]["depth_part"], "")
-    found = re.search(r"\b(light|medium|deep)\b", part.lower())
+    names = sorted((name for name in settings.load()["depths"] if not name.startswith("_")), key=len, reverse=True)
+    found = re.search(r"(?<![\w-])(" + "|".join(map(re.escape, names)) + r")(?![\w-])", part.lower())
     return found.group(1) if found else ""
 
 

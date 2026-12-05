@@ -34,9 +34,25 @@ worker or wave run `runlog.py tokens <topic> <run> 0 --step check` and start non
 reading or saving (note the sources not read as skipped) and go on to step 5 with what is read: the rest of the ceiling
 is kept for the claim check, the report and the audit.
 
-**Light depth and quick look-ups.** A plain web search, or a few resources, needs no run: do it directly. A light run
-skips steps 6 and 8 (one round, no audit): note each skip with `runlog.py note` and put `not run (light depth)` after
-"Claim audit:" in the report.
+**Depth, and the person's yes, before anything else.** Take the depth from the person's words, else the `default_depth`
+setting; each depth's size is in the settings (`depths`).
+
+* **ultra-light** (`run` false): no brief, no run, no workers, no question. Search the way you normally would, at most
+  the depth's `searches`, read at most its `sources` pages, and answer in the chat with a link after each point. Then
+  write one short file, `<research_root>/<topic>/quick/<YYYY-MM-DD>-<short-name>.md`: the question, the answer and the
+  links, so later research on the topic finds it. Nothing below applies.
+* **Every other depth** first tells the person what it will cost and asks, as many times as the depth's `confirm`:
+  the depth, its `minutes`, its `token_ceiling`, and today's use (`runlog.py today`, against the daily cap), and
+  that this chat is busy until the run ends. Offer three answers: start here; keep working here (write a handoff, the
+  say-it-once plugin's when it is installed, else `<research_root>/<topic>/notes/<report>/handoff.md` with the brief's
+  path and where the run stands, and give the person one line to paste into a new Claude session: "Use
+  search-once:research to run the approved brief at <brief path>"); or not now. With `confirm` 2, ask once more
+  before step 2 ("This is a big run: about <minutes> minutes, up to <ceiling> tokens. Start?"). Start only on yes. A
+  timer or program run never asks.
+* A depth's `skip` lists the steps it leaves out: note each with `runlog.py note` ("skipped: step N (<depth> depth)"),
+  and put `not run (<depth> depth)` after "Claim audit:" in the report when step 8 is skipped. With
+  `coordinator_writes`, you write the report and the front door yourself in step 7, from the notes only, by the
+  writer's rules (`<plugin>/agents/research-writer.md`); no writer worker.
 
 **Before step 1, and before anything else**, run `"<python>" "<plugin>/scripts/setup.py" check`. The plugin installs its
 own tools (its Python included) in the background at the first session after it is installed or updated, which takes a
@@ -50,9 +66,10 @@ program run instead ends with `stopped` and the report's line.
 Copy `<plugin>/skills/research/brief-template.md` to `<research_root>/<topic>/notes/<report>/brief.md` and fill it
 with the person, one part at a time: their words, the purpose, the questions (each with "done when" and at least three
 different routes), what is out of scope, the sources it must find, names to pin down, the map, the stop rules, the last
-look, and the **Depth** (light, medium or deep; medium if they do not say). Show the good and bad examples beside the
+look, and the **Depth** (the one agreed above). Show the good and bad examples beside the
 template if they are unsure. Run `brief.py check <brief.md>` until it says the brief is ready for the go; then show it
-whole and write their go, with the date and their words, in Approval. Nothing is searched before that.
+whole and write their go, with the date and their words, in Approval. **Light:** draft the brief yourself from their
+request and show it with the cost question above; their yes to both is the go. Nothing is searched before that.
 
 **A run started by a timer or another program** (`run.py`, or a prompt that names an approved brief) skips this step;
 it never asks anything. A brief that does not pass is refused by step 2.
@@ -86,7 +103,9 @@ It reuses a fresh saved copy, refuses bad addresses and prints `saved`, `reused`
 add `--no-person`. Exit 3 means the page needs the logged-in browser (the Browser switch is BrowserOS neo) and a person is there: confirm the profile
 with them, open it in BrowserOS neo, save it with `<plugin>/scripts/neo_save.py` into the topic's kind folder, and register it with
 `save.py <topic> <link> --kind <kind> --from-file <that file> --private`. A timer or program run never uses the logged-in
-browser (a page could steer it on the person's accounts): it notes the page as skipped. Stop at the depth's
+browser (a page could steer it on the person's accounts): it notes the page as skipped. If a page needs the Obscura
+browser and Obscura is not installed (`setup.py check` says), tell the person that page was not read because Obscura is missing, and offer to
+install it with `/search-once:setup` (only on their yes); on a timer or program run note the page as skipped. Stop at the depth's
 `sources` cap. Note the counts saved, reused and blocked with `runlog.py note`.
 
 ## Step 4: read and note (research-helper workers)

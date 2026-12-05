@@ -252,6 +252,16 @@ class RunlogTest(unittest.TestCase):
         self.quiet(runlog.end, "t", run, "stopped", "test")
         self.assertIn("tokens used: 10000", runlog.log_path("t", run).read_text())
 
+    def test_ultra_light_never_starts_a_run_and_a_brief_names_its_depth(self):
+        # Guards: a quick look-up made into a full run (brief, workers, checks: 2.6M tokens for a "light" run,
+        # 2026-12-05), and a brief's depth misread when one depth's name is inside another's.
+        code, _ = self.quiet(runlog.start, "t", "r", str(self.brief), "person", depth="ultra-light", now=NOW)
+        self.assertEqual(code, 1)
+        self.assertIn("needs no run", (self.base / "run-log.md").read_text())
+        self.assertEqual(self.quiet(runlog.start, "t", "r", str(self.brief), "person", depth="_about", now=NOW)[0], 1)
+        self.assertEqual(runlog.brief_depth(self.brief.read_text().replace("## Depth\n\nlight", "## Depth\n\ndeep")),
+                         "deep")
+
     def test_a_resumed_worker_is_counted_once(self):
         # Guards: a resumed worker's running total added again, stopping runs early (run 4 logged 936k).
         _, run = self.quiet(runlog.start, "t", "r", str(self.brief), "person", depth="light", now=NOW)
