@@ -26,8 +26,10 @@ jobs:
           echo "CLAUDE_PLUGIN_DATA=$tmp/plugins/data/search-once-search-once" >> "$GITHUB_ENV"
           printf '{"research_root": "%s/research"}' "$tmp" > "$RUNNER_TEMP/own.json"
           echo "SEARCH_ONCE_SETTINGS=$tmp/own.json" >> "$GITHUB_ENV"
-      - name: the session line before the install
-        run: sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" status
+      - name: the session line and the setup report before the install
+        run: |
+          sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" status
+          sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" report | tee /dev/stderr | grep -q "^not installed yet:"
       - name: the background install
         run: |
           start=$(date +%s)
@@ -35,6 +37,8 @@ jobs:
           echo "took $(( $(date +%s) - start ))s"
           cat "$CLAUDE_PLUGIN_DATA/install.log"
           grep -q '^done' "$CLAUDE_PLUGIN_DATA/install.log"
+      - name: /search-once:setup after the install
+        run: sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" setup | tee /dev/stderr | grep -q "^ready: search-once's tools are installed"
       - name: the plugin's own Python
         run: |
           py="$CLAUDE_PLUGIN_DATA/venv/bin/python"; [ -x "$py" ] || py="$CLAUDE_PLUGIN_DATA/venv/Scripts/python.exe"
