@@ -21,6 +21,9 @@ class RunTest(unittest.TestCase):
     """The brief gate comes first; the session gets only the allowed tools, on Sonnet."""
 
     def setUp(self):
+        # ISOLATE_HOME: the person's own Home switches (home.json in the plugin's data folder) never reach a test.
+        self.home = tempfile.TemporaryDirectory()
+        os.environ["CLAUDE_PLUGIN_DATA"] = self.home.name
         self.folder = tempfile.TemporaryDirectory()
         here = pathlib.Path(self.folder.name)
         self.args = here / "args.json"
@@ -48,6 +51,8 @@ class RunTest(unittest.TestCase):
                               encoding="utf-8")
 
     def tearDown(self):
+        os.environ.pop("CLAUDE_PLUGIN_DATA", None)
+        self.home.cleanup()
         os.environ.pop(settings.USER_ENV, None)
         self.folder.cleanup()
 
@@ -113,11 +118,11 @@ class RunTest(unittest.TestCase):
         self.assertTrue(run.rule_path(self.folder.name).startswith("//"))
         self.assertNotIn("\\", run.rule_path(self.folder.name))
 
-    def test_browser_tools_only_when_the_browser_is_browseros_neo(self):
-        # Guards: a timer run reaching the person's logged-in accounts they never turned on (R12).
+    def test_a_timer_run_never_gets_the_logged_in_browser_even_when_browser_is_neo(self):
+        # Guards: a planted line in a page driving the person's signed-in accounts during a run nobody watches.
         self.own.write_text(json.dumps(dict(self.values, browser="neo")))
         run.start("t", "r", str(self.brief))
-        self.assertIn("browseros", json.loads(self.args.read_text())[-1])
+        self.assertNotIn("browseros", json.dumps(json.loads(self.args.read_text())))
 
 
 if __name__ == "__main__":

@@ -94,7 +94,7 @@ stops if a settings value looks like a key.
 | `.claude-plugin/` | the plugin's name and version |
 | `settings/` | the default settings |
 | `scripts/` | the commands the research run uses, and the hook that installs the tools |
-| `deps/` | what the plugin installs for itself: the lock file with every version and sha256, and the uv release |
+| `deps/` | what the plugin installs for itself: the lock file with every version and sha256, the uv release, and the Obscura release |
 | `skills/` | the research skill (the run, step by step) |
 | `agents/` | the three workers: `research-helper` (fact notes, no web tools), `research-checker` (claim check and audit), `research-writer` (report and front door) |
 | `hooks/` | the background install of the tools, the session line while they are not ready, the search proof written after every real search, the guard that keeps the workers' writes inside the research folder, and the plugboard tab |

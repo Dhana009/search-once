@@ -5,7 +5,7 @@ name: fresh install
 on:
   workflow_dispatch:
   push:
-    paths: [deps/**, scripts/hook.sh, scripts/setup.py, scripts/save.py, scripts/pdf_text.py, scripts/hub_view.py, scripts/browser_page.py, hooks/**, tests/hub*, types/**, .github/workflows/fresh-install.yml]
+    paths: [deps/**, scripts/hook.sh, scripts/setup.py, scripts/save.py, scripts/pdf_text.py, scripts/hub_view.py, scripts/browser_page.py, scripts/settings.py, settings/**, .claude-plugin/**, hooks/**, tests/hub*, types/**, .github/workflows/fresh-install.yml]
 jobs:
   install:
     strategy:

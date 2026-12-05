@@ -30,7 +30,7 @@ def missing(values: dict = None, here: pathlib.Path = None) -> list:
             if not ((here / name).is_file() or (here / f"{name}.exe").is_file())]  # .exe: Windows
     gone += [name for name in values["modules"] if importlib.util.find_spec(name) is None]
     gone += [name for name in values["system"] if not shutil.which(name)]
-    gone += [name for name in values.get("browser", {}) if browser_page.program() is None]
+    gone += [name for name in values.get("browser", {}) if browser_page.program() is None and not browser_page.no_build()]
     return gone
 
 
@@ -40,7 +40,9 @@ def check() -> int:
     gone = missing(values)
     for group in ("programs", "modules", "system", "browser"):
         for name, what in values.get(group, {}).items():
-            print(f"{'missing' if name in gone else 'ok'}: {name} · {what}")
+            state = "missing" if name in gone else "no build for this machine" if group == "browser" \
+                and browser_page.no_build() else "ok"
+            print(f"{state}: {name} · {what}")
     if gone:
         print(f"the tools install in the background at the start of a session; see "
               f"{pathlib.Path(sys.executable).parents[2] / 'install.log'}")

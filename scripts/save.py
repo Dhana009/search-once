@@ -342,8 +342,9 @@ def save(topic: str, link: str, kind: str, name: str = "", meta: dict = None, lo
     text = target.read_text(encoding="utf-8", errors="replace") if target.is_file() else ""
     why = "the fetch failed" if not ok else is_real(text)
     browser = settings.load()["browser"]
-    if why and kind == "web" and browser == "obscura":
-        # The usual saver got no real text: the page may appear only after its own code runs. Open it in Obscura.
+    if ok and why and kind == "web" and browser == "obscura":
+        # The usual saver loaded the page (a refused private redirect or a failed fetch never gets here: Obscura checks
+        # no address) but got no real text: it may appear only after its own code runs. Open it in Obscura.
         target.unlink(missing_ok=True)
         if browser_page.fetch(link, target):
             text = target.read_text(encoding="utf-8", errors="replace")
@@ -352,13 +353,14 @@ def save(topic: str, link: str, kind: str, name: str = "", meta: dict = None, lo
         for leftover in (target, pdf, layout):  # none of them existed before this run (checked above)
             if kind == "paper" or leftover == target:
                 leftover.unlink(missing_ok=True)
-        if browser == "neo":
+        if browser == "neo" and kind == "web":
             return 3, f"blocked {why}; open it in the logged-in browser" + ("" if person else " (no person: saved profile)")
         row.update({"File": f"blocked: {why}", "Licence": "unknown"})
         add_row(index, row)
         hint = ("" if kind != "web" else "; if it needs a login, BrowserOS neo can read it (set Browser to BrowserOS neo; "
                 "/search-once:setup helps set it up)")
-        missing = "" if kind != "web" or browser_page.program() else "; Obscura is not installed (/search-once:setup)"
+        missing = "" if kind != "web" or browser_page.program() or browser_page.no_build() \
+            else "; Obscura is not installed (/search-once:setup)"
         return 1, f"blocked {why}{missing}{hint}"
     row["Fingerprint"] = fingerprint(target)
     if kind == "paper" and layout.is_file():

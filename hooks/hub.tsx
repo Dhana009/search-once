@@ -93,8 +93,9 @@ async function readInstall($: EngineInterface): Promise<Install> {
   const state = ((await readText($, `${data}/install.state`)) ?? '').trim()
   const lock = await readText($, `${$.plugin.root}/deps/requirements.lock`)
   const installedLock = await readText($, `${data}/requirements.lock`)
-  // Ready as hook.sh's ready(): the plugin's Python is there and the installed lock is this version's. An install
-  // made before install.state existed (0.2.0) has no done line and is still ready.
+  // Ready as hook.sh's ready(): the plugin's Python is there, the installed lock is this version's, and Obscura's
+  // version file matches deps/obscura.txt. An install from before 0.4.0 has no Obscura yet and is not ready until the
+  // next session's install adds it.
   const obscuraWanted = /^version (\S+)$/m.exec((await readText($, `${$.plugin.root}/deps/obscura.txt`)) ?? '')?.[1]
   const obscuraHas = ((await readText($, `${data}/obscura/version`)) ?? '').trim()
   if (lock !== undefined && lock === installedLock && obscuraWanted !== undefined && obscuraHas === obscuraWanted

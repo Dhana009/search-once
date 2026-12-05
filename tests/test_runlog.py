@@ -25,6 +25,9 @@ class RunlogTest(unittest.TestCase):
     """Refusals, the run ceiling, the reading share, the daily cap, the end line."""
 
     def setUp(self):
+        # ISOLATE_HOME: the person's own Home switches (home.json in the plugin's data folder) never reach a test.
+        self.home = tempfile.TemporaryDirectory()
+        os.environ["CLAUDE_PLUGIN_DATA"] = self.home.name
         self.folder = tempfile.TemporaryDirectory()
         self.base = pathlib.Path(self.folder.name) / "research"
         own = pathlib.Path(self.folder.name) / "own.json"
@@ -38,6 +41,8 @@ class RunlogTest(unittest.TestCase):
         self.brief.write_text(good.replace("medium", "light", 1) if "## Depth\n\nmedium" in good else good)
 
     def tearDown(self):
+        os.environ.pop("CLAUDE_PLUGIN_DATA", None)
+        self.home.cleanup()
         os.environ.pop(settings.USER_ENV, None)
         self.folder.cleanup()
 

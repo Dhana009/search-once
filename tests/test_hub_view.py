@@ -29,6 +29,9 @@ class HubViewTest(unittest.TestCase):
     """The day's tokens and runs, the latest run, the recent topics."""
 
     def setUp(self):
+        # ISOLATE_HOME: the person's own Home switches (home.json in the plugin's data folder) never reach a test.
+        self.home = tempfile.TemporaryDirectory()
+        os.environ["CLAUDE_PLUGIN_DATA"] = self.home.name
         self.folder = tempfile.TemporaryDirectory()
         self.base = pathlib.Path(self.folder.name) / "research"
         own = pathlib.Path(self.folder.name) / "own.json"
@@ -37,6 +40,8 @@ class HubViewTest(unittest.TestCase):
         os.environ[settings.USER_ENV] = str(own)
 
     def tearDown(self):
+        os.environ.pop("CLAUDE_PLUGIN_DATA", None)
+        self.home.cleanup()
         os.environ.pop(settings.USER_ENV, None)
         self.folder.cleanup()
 

@@ -139,7 +139,7 @@
   },
   "reading_share": 0.7,
   "timer": {
-    "_about": "What a run with nobody watching may do; the coordinator reads untrusted pages, so this is kept narrow. {python} and {plugin} are the plugin's own Python (run.py's) and folder with \"/\" on every system, quoted in Bash rules because they can hold spaces; {research_rule}, {plugin_rule} and {brief_rule} are those paths as permission rules write them (\"//\" then the path; on Windows \"//c/…\"), {brief} the approved brief: Read reaches only the research folder, the brief and the plugin folder, Write and Edit only the research folder (a planted line cannot make a run read ~/.ssh and send it out in a link). Grep and Glob are not allowed at all: they read file contents or names with no path limit, and the coordinator does not need them. Skill is for the research skill only. The search APIs are read by WebFetch of those domains only (no curl: a curl rule cannot stop extra links or flags). setup.py may only check. browser_tools are added only when browser is neo.",
+    "_about": "What a run with nobody watching may do; the coordinator reads untrusted pages, so this is kept narrow. {python} and {plugin} are the plugin's own Python (run.py's) and folder with \"/\" on every system, quoted in Bash rules because they can hold spaces; {research_rule}, {plugin_rule} and {brief_rule} are those paths as permission rules write them (\"//\" then the path; on Windows \"//c/…\"), {brief} the approved brief: Read reaches only the research folder, the brief and the plugin folder, Write and Edit only the research folder (a planted line cannot make a run read ~/.ssh and send it out in a link). Grep and Glob are not allowed at all: they read file contents or names with no path limit, and the coordinator does not need them. Skill is for the research skill only. The search APIs are read by WebFetch of those domains only (no curl: a curl rule cannot stop extra links or flags). setup.py may only check. No browser tools (BrowserOS neo's logged-in browser included) are allowed: a planted line in a page could drive the person's signed-in accounts.",
     "claude_command": "claude",
     "permission_mode": "dontAsk",
     "allowed_tools": [
@@ -161,9 +161,6 @@
       "WebFetch(domain:export.arxiv.org)",
       "WebFetch(domain:api.openalex.org)",
       "WebFetch(domain:openlibrary.org)"
-    ],
-    "browser_tools": [
-      "mcp__browseros-neo__*"
     ],
     "timeout_minutes": 180,
     "max_budget_usd": {

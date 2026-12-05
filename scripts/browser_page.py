@@ -27,6 +27,11 @@ def program() -> pathlib.Path:
     return path if path.is_file() else None
 
 
+def no_build() -> bool:
+    """True on a machine Obscura has no build for: hook.sh wrote its version file but there is no program to install."""
+    return program() is None and (pathlib.Path(sys.executable).parents[2] / "obscura" / "version").is_file()
+
+
 def article_markdown(html: str) -> str:
     """The page's article as Markdown: <article>, else <main>, else the body, with menus, scripts and footers gone."""
     import bs4  # noqa: PLC0415  only here: setup.py's check imports this file before the packages may be there
@@ -44,7 +49,10 @@ def fetch(link: str, target: pathlib.Path, timeout: int = 120) -> bool:
     obscura = program()
     if obscura is None:
         return False
-    done = subprocess.run([str(obscura), "fetch", link, "--dump", "html"], capture_output=True, timeout=timeout)
+    try:
+        done = subprocess.run([str(obscura), "fetch", link, "--dump", "html"], capture_output=True, timeout=timeout)
+    except (subprocess.TimeoutExpired, OSError):
+        return False  # save.py then writes the blocked row, as for any page it could not read
     if done.returncode != 0 or not done.stdout.strip():
         return False
     target.write_text(article_markdown(done.stdout.decode("utf-8", errors="replace")), encoding="utf-8")

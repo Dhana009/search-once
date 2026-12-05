@@ -23,6 +23,9 @@ class SaveTest(unittest.TestCase):
     """Reuse, freshness, address rules, blocked pages, two texts, licence, private."""
 
     def setUp(self):
+        # ISOLATE_HOME: the person's own Home switches (home.json in the plugin's data folder) never reach a test.
+        self.home = tempfile.TemporaryDirectory()
+        os.environ["CLAUDE_PLUGIN_DATA"] = self.home.name
         self.folder = tempfile.TemporaryDirectory()
         self.base = pathlib.Path(self.folder.name) / "research"
         own = pathlib.Path(self.folder.name) / "own.json"
@@ -40,6 +43,8 @@ class SaveTest(unittest.TestCase):
         save.arxiv_licence = lambda link: "http://creativecommons.org/licenses/by/4.0/" if "arxiv" in link else ""
 
     def tearDown(self):
+        os.environ.pop("CLAUDE_PLUGIN_DATA", None)
+        self.home.cleanup()
         save.FETCHERS.update(self.real)
         save.browser_page.fetch = self.browser
         save.arxiv_licence = self.arxiv
@@ -130,6 +135,12 @@ class SaveTest(unittest.TestCase):
         # Guards: every page waiting for a browser, or a browser forced on pages that save fine (DJ: "not mandated").
         save.save("t1", "https://ex.com/a", "web", today=TODAY)
         self.assertEqual(self.opened, [])
+
+    def test_a_refused_or_failed_fetch_never_opens_obscura(self):
+        # Guards: Obscura following a redirect to a private address the usual saver refused (R16).
+        save.FETCHERS["web"] = lambda link, target: False
+        code, _ = save.save("t1", "https://ex.com/inside", "web", today=TODAY)
+        self.assertEqual((code, self.opened), (1, []))
 
     def test_with_browser_neo_a_page_that_needs_one_goes_to_the_logged_in_browser(self):
         # Guards: the person's Browser switch ignored.

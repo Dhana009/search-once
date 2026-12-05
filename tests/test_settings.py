@@ -20,11 +20,16 @@ class SettingsTest(unittest.TestCase):
     """Defaults, the person's own values, and keys kept out."""
 
     def setUp(self):
+        # ISOLATE_HOME: the person's own Home switches (home.json in the plugin's data folder) never reach a test.
+        self.home = tempfile.TemporaryDirectory()
+        os.environ["CLAUDE_PLUGIN_DATA"] = self.home.name
         self.folder = tempfile.TemporaryDirectory()
         self.own = pathlib.Path(self.folder.name) / "settings.json"
         os.environ[settings.USER_ENV] = str(self.own)
 
     def tearDown(self):
+        os.environ.pop("CLAUDE_PLUGIN_DATA", None)
+        self.home.cleanup()
         os.environ.pop(settings.USER_ENV, None)
         self.folder.cleanup()
 
@@ -62,7 +67,7 @@ class SettingsTest(unittest.TestCase):
             self.own.write_text(json.dumps({"default_depth": "deep"}))
             self.assertEqual(settings.load()["default_depth"], "deep")
         finally:
-            os.environ.pop("CLAUDE_PLUGIN_DATA")
+            os.environ["CLAUDE_PLUGIN_DATA"] = self.home.name
 
     def test_a_key_in_settings_stops_the_plugin(self):
         # Guards: a secret key kept in a settings file that gets shared.
