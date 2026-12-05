@@ -28,7 +28,7 @@ The first automation: the old AI digest, as a personal briefing (decisions doc, 
 - OpenAI news, Google DeepMind blog
 - Reddit r/ClaudeAI and r/LocalLLaMA
 - Simon Willison's blog, Little Might
-- X, signed in (neo; a later phase), and YouTube
+- X, signed in (neo, read only), and YouTube
 - papers only when there is something to do differently
 
 ## Worth it

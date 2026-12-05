@@ -30,6 +30,7 @@ import urllib.parse
 
 import apify
 import browser_page
+import neo
 import save
 import settings
 import speech
@@ -137,7 +138,9 @@ def try_step(step: str, row: dict, target: pathlib.Path, may_neo: bool, who: str
     if step == "neo":
         if NEO not in settings.load()["automations"]["ways_now"]:
             return "a later version"
-        return NEO if may_neo else "not used by this automation (no neo row in Access)"
+        if not may_neo:
+            return "not used by this automation (no neo row in Access)"
+        return neo.why_not() or NEO
     text, why = apify.read(row, who, paid)
     if why or not paid:
         return why

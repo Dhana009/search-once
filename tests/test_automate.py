@@ -154,7 +154,7 @@ class AutomateTest(unittest.TestCase):
         self.assertEqual(briefing.parent.resolve(), (self.here / "research" / "ai-briefing" / "quick").resolve())
         self.assertIn("- Weak thing (https://w.dev)", text)  # Also seen keeps all found
         self.assertIn("Tokens: 1500 of 300000", text)
-        self.assertIn("X (no way could read it: neo: a later version)", text)
+        self.assertIn("X (no way could read it: neo: not connected to Claude Code", text)
         readme = (self.here / "research" / "ai-briefing" / "README.md").read_text(encoding="utf-8")
         self.assertIn(f"(quick/{briefing.name})", readme)
 

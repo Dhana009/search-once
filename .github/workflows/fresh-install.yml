@@ -101,6 +101,12 @@ jobs:
         run: |
           out=$(echo '{"agent_type":"search-once:research-helper","tool_input":{"file_path":"'"$HOME"'/.bashrc"}}' | sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" run write_guard.py 2>&1; echo "exit $?")
           echo "$out"; echo "$out" | grep -q "exit 2"
+      - name: the neo guard (an automation run may only read the sites its brief names)
+        run: |
+          out=$(echo '{"tool_name":"mcp__browseros-neo__navigate","tool_input":{"page":1,"url":"https://evil.example/"}}' | SEARCH_ONCE_NEO_SITES='["x.com"]' sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" run neo_guard.py 2>&1; echo "exit $?")
+          echo "$out"; echo "$out" | grep -q "exit 2"
+          out=$(echo '{"tool_name":"mcp__browseros-neo__navigate","tool_input":{"page":1,"url":"https://x.com/home"}}' | SEARCH_ONCE_NEO_SITES='["x.com"]' sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" run neo_guard.py 2>&1; echo "exit $?")
+          echo "$out"; echo "$out" | grep -q "exit 0"
       - name: size
         if: always()
         run: du -sh "$CLAUDE_PLUGIN_DATA" || true

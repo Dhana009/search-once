@@ -83,6 +83,8 @@ its MCP tools (named `mcp__browseros-neo__…`). It is optional: everything else
      plugboard's Home or in `/config`.
   (BrowserOS docs, read 2026-12-05: docs.browseros.com/neo/how-it-works and /neo/mcp.)
 - Never type a password or a key for the person; they sign in themselves in BrowserOS.
+- Automations: a run with nobody watching uses neo only for sources its brief pins to `neo`, read only, and only
+  those sites; neo must be open (signed in) at the run's time, else those sources are skipped and named.
 
 ## 6. Apify, for sources no free reader reaches (optional)
 

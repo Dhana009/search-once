@@ -321,8 +321,21 @@
       "auto",
       "web",
       "obscura",
+      "neo",
       "apify"
     ],
+    "neo": {
+      "_about": "BrowserOS neo in an unattended run, read only (design section 5; scripts/neo.py, neo_guard.py). server: neo's name in the person's Claude Code MCP settings. reading_tools: the only neo tools a run gets (open a tab, go to a page, read, snapshot, screenshot); never act, fill, run, credentials or the rest. connect_seconds: how long to wait for neo to answer before its sources are skipped.",
+      "server": "browseros-neo",
+      "reading_tools": [
+        "tabs",
+        "navigate",
+        "read",
+        "snapshot",
+        "screenshot"
+      ],
+      "connect_seconds": 2
+    },
     "route_retry_days": 7,
     "login_hosts": [
       "x.com",

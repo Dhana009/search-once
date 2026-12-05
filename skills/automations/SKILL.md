@@ -20,10 +20,14 @@ Every command: `"<python>" "<plugin>/scripts/automate.py" <command>` (`<python>`
    let them keep, reweight or replace them. `brief-example-ai-briefing.md` is a finished one. Access lists every
    source the person names (a site, a YouTube video, an X or LinkedIn search, a subreddit, or a plain topic with a
    Query and no Link). Leave Way as `auto`: the plugin reads each the cheapest way that works (a plain read, then
-   Obscura if installed, then Apify with the person's key; BrowserOS neo comes in a later version) and remembers
+   Obscura if installed, then BrowserOS neo when the brief names neo for any source, then Apify with the person's
+   key) and remembers
    it. A YouTube video is read by its captions, else by its
    speech on this computer once the person has said yes to the speech model in `/search-once:setup` (English only).
-   Pin a Way only when the person asks (for example LinkedIn only through Apify). Apify costs the person's own
+   A source pinned to `neo` (X signed in, for example) gives the
+   run neo's reading tools only, for the sites in Access only (a guard refuses anything else), and the run checks the
+   signed-in account before reading an account's own page; neo must be open when the run starts, else those
+   sources are skipped and named. Pin a Way only when the person asks (for example LinkedIn only through Apify). Apify costs the person's own
    credit after its free monthly allowance (each run at most $0.10, the month at most $4 by default): say so before
    a source will need it. The key is one line in `~/.config/search-once/apify-key.txt`, which the person fills in
    themselves; never ask for it in the chat. `apify.py status` says whether it is there and the month's spend.

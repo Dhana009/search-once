@@ -79,12 +79,15 @@ as a short *personal briefing* in the research folder (`<research folder>/<topic
 ("a daily AI briefing at 10:00 and 18:00"): it writes the brief with you, checks each source once, runs a trial, and
 switches it on only after you approve the trial. Everything it found that did not make the cut is kept under "Also
 seen". It never sends an item twice, never passes its own token ceiling (300k for ultra-light, with a dollar stop)
-or the daily cap, and reads only the sites its brief names, with no logged-in browser. One entry in your system's own
+or the daily cap, and reads only the sites its brief names. You name a source, not a tool: each is read the cheapest
+way that works (a plain read, Obscura if you installed it, your signed-in BrowserOS neo only for sources you pin to it,
+read only and only those sites, then Apify with your own key, each run capped at $0.10 and the month at $4). One entry in your system's own
 scheduler (launchd on a Mac, Task Scheduler on Windows, a systemd timer or cron on Linux) checks every 30 minutes and
 at login what is due; a time missed while the computer was off runs once when it is back. The scheduler entry is
 installed only on your yes. Each briefing sends one notice through plugboard's hub, which plugboard's relay can carry
 to your phone. Automations live in `search-once/automations` in your home folder (setting `automations.folder`), so
-they outlive the plugin. Signed-in sites (BrowserOS neo, Apify) and videos without captions come in a later version.
+they outlive the plugin. A video with no captions is read by turning its speech into text on your computer (English
+only), once you say yes to the speech model in `/search-once:setup`.
 
 ## With plugboard
 
@@ -123,4 +126,4 @@ stops if a settings value looks like a key.
 | `types/` | plugboard's hub contract, for the plugboard tab |
 | `tests/` | one test file per script, and the plugboard tab's tests |
 
-Status: 0.6.1 (automations: each source read the cheapest way that works, Apify last with its spending capped; videos with no captions read by local speech to text; being piloted). Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.
+Status: 0.6.2 (automations: each source read the cheapest way that works, signed-in sites read only through BrowserOS neo or Apify with its spending capped, videos with no captions read by local speech to text; being piloted). Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.

@@ -17,6 +17,10 @@
 - **Before every Write and Edit:** `hook.sh run write_guard.py` refuses a write by the plugin's own workers (helper,
   checker, writer) outside the research folder, with links and ".." resolved. Other agents and the main session are
   untouched.
+- **Before every BrowserOS neo call:** `hook.sh run neo_guard.py`, in an automation run that may use neo (it sets
+  `SEARCH_ONCE_NEO_SITES` to the hosts in its brief's Access): refuses any neo tool that is not a reading tool, closing
+  a tab, and any page outside those hosts. A person's own session (the variable unset) is untouched. Proven
+  2026-12-06 in a real headless run: Hacker News (named) opened; example.com (not named) and `act` were refused.
 
 `hub.tsx` (named under `modules`) is search-once's link to plugboard's hub (https://github.com/Dhana009/plugboard),
 by plugboard's `docs/PLUG_IN.md`. Without plugboard it shows nothing. With it:
