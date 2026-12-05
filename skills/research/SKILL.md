@@ -42,13 +42,18 @@ setting; each depth's size is in the settings (`depths`).
   write one short file, `<research_root>/<topic>/quick/<YYYY-MM-DD>-<short-name>.md`: the question, the answer and the
   links, so later research on the topic finds it. Nothing below applies.
 * **Every other depth** first tells the person what it will cost and asks, as many times as the depth's `confirm`:
-  the depth, its `minutes`, its `token_ceiling`, and today's use (`runlog.py today`, against the daily cap), and
-  that this chat is busy until the run ends. Offer three answers: start here; keep working here (write a handoff, the
-  say-it-once plugin's when it is installed, else `<research_root>/<topic>/notes/<report>/handoff.md` with the brief's
-  path and where the run stands, and give the person one line to paste into a new Claude session: "Use
-  search-once:research to run the approved brief at <brief path>"); or not now. With `confirm` 2, ask once more
-  before step 2 ("This is a big run: about <minutes> minutes, up to <ceiling> tokens. Start?"). Start only on yes. A
-  timer or program run never asks.
+  the depth, its `minutes`, its `token_ceiling`, and today's use (`runlog.py today`, against the daily cap). Offer three
+  answers: start in its own session (the default, below); run it here, for a brief whose sources need the person's
+  logins (BrowserOS neo) or a tool still to install, since a run in its own session never uses neo and asks nothing
+  (say so in the question, and that running here costs more); or not now. With `confirm` 2, ask once more ("This is a big run: about <minutes> minutes, up to
+  <ceiling> tokens. Start?"). Start only on yes. A timer or program run never asks.
+* **Every run gets its own fresh session, unless the person chose "run it here".** A model re-reads its whole conversation at every step, so a run inside a
+  long chat pays for that chat again and again (2026-12-05: the coordinator cost 440k of a 948k light run started from
+  a long chat; a fresh ultra-light run cost 91k in all). So after the brief's go (step 1), start the run with the Bash
+  tool in the background (`run_in_background`): `"<python>" "<plugin>/scripts/run.py" --topic <topic> --report <report>
+  --brief <brief.md> --by program`. Tell the person it runs on its own, about how long, and that they can keep working
+  here. When it ends, read its run log's end line and its front door (`notes/<run>/index.md`) and tell them the result.
+  On "run it here", run steps 2 to 9 in this chat instead.
 * A depth's `skip` lists the steps it leaves out: note each with `runlog.py note` ("skipped: step N (<depth> depth)"),
   and put `not run (<depth> depth)` after "Claim audit:" in the report when step 8 is skipped. With
   `coordinator_writes`, you write the report and the front door yourself in step 7, from the notes only, by the
@@ -83,8 +88,9 @@ on (copy the brief into that folder). If it refuses, tell the person why (or, on
 
 ## Step 3: search and save
 
-Before searching, look in the topic's and the other topics' source indexes (`<research_root>/*/sources/*/README.md`)
-for what is already saved. **Saved copies never replace searching**, even when they could fill the source cap: run
+Before searching, look in the topic's and the other topics' source indexes (`<research_root>/<topic>/sources/<name>/README.md`)
+for what is already saved. A run through `run.py` has no Grep or Glob and Read cannot expand wildcards, so Read only the
+index files whose exact paths the brief names (step 1 puts them there; with none named, skip this check: nothing is lost, since `save.py` reuses a copy saved under any topic). **Saved copies never replace searching**, even when they could fill the source cap: run
 every question's routes, the map (look for a newer one when the brief says so) and the last look, and note each with
 `runlog.py note` as `searched: <question> <route> · <results> · <new>`, `map: …` and `last look: …`. Then pick
 the sources to read, up to the cap: the must-find ones, then what is new to the topic, then saved copies that still
@@ -110,13 +116,13 @@ install it with `/search-once:setup` (only on their yes); on a timer or program 
 
 ## Step 4: read and note (research-helper workers)
 
-Split the saved sources between the depth's number of helpers (a few each, papers and web pages mixed). Name the helpers
-`<question>a`, `<question>b`, … (for example `q1a`). Start each with the Agent tool, `subagent_type` the plugin's
+One helper per saved source (a paper's two texts count as one source), at most the depth's `helpers` running at the
+same time: a helper with one source keeps its own conversation short, and every step re-reads it (2026-12-05: one
+helper with all 5 sources took 59 steps and 508k tokens). Name the helpers `h1`, `h2`, … in the order started. Start each with the Agent tool, `subagent_type` the plugin's
 `research-helper`, `model` and `effort` from the settings (`models.helper`), and a prompt that gives: the topic
-folder, the run name, its helper name, the brief's questions (copied), its files, and the full path of `<plugin>`. At
-most the depth's helpers running at the same time, and over the whole run only as many as still fit (the tokens left under the depth's token limit, minus what the run log
-shows used, times the depth's number of helpers, divided by the log's `estimate:` (the cost of the whole run's sources), rounded down). Files of helpers not started are
-noted as skipped with `runlog.py note`, not given to other helpers. If that number is 0, start none, skip steps 5 to 7 (no notes, so no
+folder, the run name, its helper name, the brief's questions (copied), its files, and the full path of `<plugin>`. Before each
+helper starts, run `runlog.py tokens <topic> <run> 0 --step check --reading`; start none on `stop` or `stop reading`, and note the
+sources not read as skipped with `runlog.py note`. If no helper could start, skip steps 5 to 7 (no notes, so no
 checks or report) and end now with `runlog.py end <topic> <run> stopped "token limit"`. Helpers have no shell and no network (only Read, Grep, Glob, Write, Edit), so a planted line in a
 page cannot make them fetch or send anything. The plugin's PreToolUse hook (`write_guard.py`) refuses any Write or Edit by the plugin's
 workers outside the research folder (links and ".." resolved first), so a planted line cannot make them change a plugin

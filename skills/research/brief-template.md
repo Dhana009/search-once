@@ -8,7 +8,8 @@ What a finished brief looks like: `brief-example-good.md`; the usual mistakes, s
 `brief-example-bad.md`.
 
 The numbers to use by default (fewest routes, how many coins, most rounds, the last-look size) are in
-`settings/research.json`.
+`settings/research.json`. Under "The map", also list the exact paths of any saved source indexes to reuse
+(`<research_root>/<topic>/sources/<name>/README.md`); a run has no Grep or Glob to find them.
 
 ## Your words
 
@@ -58,7 +59,7 @@ nothing, so it never becomes a coin>
 
 ## Depth
 
-<fill: light, medium or deep (sizes in the plugin's settings, "depths": light 5 sources and 1 reader; medium 10 sources; deep 30 sources and 2 rounds). Leave "light" if unsure.>
+<fill: light, medium or deep (sizes in the plugin's settings, "depths": light 5 sources, one reader each, Claude writes a short report; medium 10 sources; deep 30 sources and 2 rounds). Leave "light" if unsure.>
 
 ## Approval
 

@@ -12,7 +12,7 @@
     },
     "light": {
       "rounds": 1,
-      "helpers": 1,
+      "helpers": 3,
       "sources": 5,
       "token_ceiling": 800000,
       "skip": [5, 6, 8],
@@ -22,7 +22,7 @@
     },
     "medium": {
       "rounds": 1,
-      "helpers": 2,
+      "helpers": 3,
       "sources": 10,
       "token_ceiling": 3000000,
       "skip": [6],

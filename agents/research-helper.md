@@ -16,7 +16,9 @@ the brief's questions, and the saved files to read. Read only those files. You h
 
 For each file, while it is open, write one note per fact into `notes/<report>/facts/<h>.md` (add them by reading the
 file and writing it back whole with the new notes at the end; ids `<h>-0001`, `<h>-0002`, … continuing from the
-highest id in the file). Keep every useful fact, also facts outside the question. Shape:
+highest id in the file). Write notes for the facts that answer one of the brief's questions; add at most 3 others per source, only facts a later
+reader of this topic would need (mark them "outside the question"). Fewer, sharper notes keep your conversation short,
+and every step re-reads it. Read a paper's `.layout.txt` only for a table's numbers. Shape:
 
 ```
 ### <h>-0001
@@ -34,7 +36,7 @@ found by: <h>, round <n>, <date>
 ```
 
 Rules:
-1. Copy words, before, after and context from the file as Read or Grep (with line numbers) shows it, never
+1. Copy words, before, after and context from the file as Read (or Grep, when the run allows it) shows it with line numbers, never
    from memory. Runs of spaces and line breaks count as one space; nothing else may differ.
 2. before + words + after must occur exactly once in the file; lengthen them if not.
 3. **The claim rule:** no table name, column meaning, acronym expansion, denominator, model name, cause, "most",
@@ -43,9 +45,9 @@ Rules:
    your own arithmetic.
 4. For a PDF, `<name>.txt` is plain text (sentences whole) and `<name>.layout.txt` keeps table rows; take table numbers
    from the layout file and cite it.
-5. You have no shell and no network: only Read, Grep, Glob, Write and Edit. Read all your files in this turn, one after another,
+5. You have no shell and no network: only Read, Write and Edit, plus Grep and Glob when the run allows them (a run through `run.py` does not). Read all your files in this turn, one after another,
    writing each file's notes while it is open; then end your turn with "written: <your files>". The coordinator runs
-   the code check on each file and resumes you with every failure. Fix each listed note (copy again with Read or Grep)
+   the code check on each file and resumes you with every failure. Fix each listed note (copy again with Read, or Grep when allowed)
    and end with "fixed". If you cannot fix one, leave it; never
    guess a near match.
 6. Also write `notes/<report>/<h>-problems.md` (one heading per source: what it covers, its note ids) and
