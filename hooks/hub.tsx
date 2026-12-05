@@ -9,6 +9,8 @@
  *   it: there is no Python before the install), and once they are, what scripts/hub_view.py prints: today's runs and
  *   tokens against the daily cap, and the newest front doors (index.md). It reads again when the tab opens and after
  *   each turn.
+ * - The automations' briefing notices (scripts/notice.py): after each turn and at start, every notice not yet sent,
+ *   once, through the hub (design automations.md, section 8).
  * - A notice when the background install ends (success, or error with the step), sent through the hub so it reaches
  *   the person's phone when they are away. It reads install.state every POLL_MS and after each turn until the install
  *   has ended. With
@@ -207,6 +209,48 @@ async function pluginVersion($: EngineInterface): Promise<string> {
   return typeof manifest.version === 'string' ? manifest.version : 'unknown'
 }
 
+/** A briefing notice as automate.py notices prints it (scripts/notice.py). */
+interface BriefingNotice {
+  level: 'info' | 'error'
+  title: string
+  body?: string
+  topic: string
+  url?: string
+}
+
+let isSending = false
+
+/**
+ * Sends the briefing notices an automation run left (one per briefing; topic search-once.briefing.result or
+ * .failed, which plugboard's relay carries to the person's phone). `automate.py notices` marks each sent as it
+ * prints it, so a notice goes once, from whichever session runs first: the run's own headless session, else the
+ * next one. Without a hub it takes nothing: the notices wait for a session that has one.
+ */
+async function sendNotices($: EngineInterface): Promise<void> {
+  if (isSending) return
+  isSending = true
+  try {
+    if ((await hubMode($)) === undefined) return
+    const python = await pluginPython($, await dataDir($))
+    if (python === undefined) return
+    const out = await $.process.run([python, `${$.plugin.root}/scripts/automate.py`, 'notices'], { env: await $.process.hookEnv() })
+    if (out.exitCode !== 0) return
+    let notices: unknown
+    try {
+      notices = JSON.parse(out.stdout)
+    } catch {
+      return
+    }
+    if (!Array.isArray(notices)) return
+    for (const one of notices as BriefingNotice[]) {
+      if (typeof one?.title !== 'string') continue
+      await hubNotify($, { level: one.level === 'error' ? 'error' : 'info', title: one.title, body: one.body, topic: one.topic, url: one.url })
+    }
+  } finally {
+    isSending = false
+  }
+}
+
 /** One notice when an install seen running in this session ends; the tab redraws. */
 async function watchInstall($: EngineInterface): Promise<void> {
   const install = await readInstall($)
@@ -235,6 +279,7 @@ export const register: Register = (on) => {
       await hubHello($, { version: await pluginVersion($) }, { id: TAB, title: 'search-once', order: ORDER })
       await watchInstall($)
       await refresh($)
+      await sendNotices($)
       if (lastKind !== 'ready' && lastKind !== 'failed') polling = $.clock.every(POLL_MS, () => void watchInstall($).catch(() => undefined))
     })
     return next(e)
@@ -293,6 +338,7 @@ export const register: Register = (on) => {
     isStale = true
     // After a failure too: /search-once:setup may fix it in this session, and the ready notice should follow.
     if (lastKind !== 'ready') await watchInstall($).catch(() => undefined)
+    await sendNotices($).catch(() => undefined)
     return done
   })
 }

@@ -71,6 +71,21 @@ page) needs BrowserOS neo, your own logged-in browser for agents: off until you 
 door and a run log, all in the folder your settings name, on your machine. The plugin itself holds no research and
 nothing about anyone.
 
+## Automations
+
+An automation is an agent on a schedule, on your own computer with your own Claude login: at the times you set, it
+looks across the places you name and brings back only the few things that matter to you, ranked by your own weights,
+as a short *personal briefing* in the research folder (`<research folder>/<topic>/quick/`). Ask Claude to set one up
+("a daily AI briefing at 10:00 and 18:00"): it writes the brief with you, checks each source once, runs a trial, and
+switches it on only after you approve the trial. Everything it found that did not make the cut is kept under "Also
+seen". It never sends an item twice, never passes its own token ceiling (300k for ultra-light, with a dollar stop)
+or the daily cap, and reads only the sites its brief names, with no logged-in browser. One entry in your system's own
+scheduler (launchd on a Mac, Task Scheduler on Windows, a systemd timer or cron on Linux) checks every 30 minutes and
+at login what is due; a time missed while the computer was off runs once when it is back. The scheduler entry is
+installed only on your yes. Each briefing sends one notice through plugboard's hub, which plugboard's relay can carry
+to your phone. Automations live in `search-once/automations` in your home folder (setting `automations.folder`), so
+they outlive the plugin. Signed-in sites (BrowserOS neo, Apify) and videos without captions come in a later version.
+
 ## With plugboard
 
 search-once works on its own. With [plugboard](https://github.com/Dhana009/plugboard) installed (`/hub`):
@@ -102,10 +117,10 @@ stops if a settings value looks like a key.
 | `settings/` | the default settings |
 | `scripts/` | the commands the research run uses, and the hook that installs the tools |
 | `deps/` | what the plugin installs for itself: the lock file with every version and sha256, the uv release, and the Obscura release |
-| `skills/` | the research skill (the run, step by step) |
+| `skills/` | the research skill (the run, step by step) and the automations skill (setting one up, its brief) |
 | `agents/` | the three workers: `research-helper` (fact notes, no web tools), `research-checker` (claim check and audit), `research-writer` (report and front door) |
 | `hooks/` | the background install of the tools, the session line while they are not ready, the search proof written after every real search, the guard that keeps the workers' writes inside the research folder, and the plugboard tab |
 | `types/` | plugboard's hub contract, for the plugboard tab |
 | `tests/` | one test file per script, and the plugboard tab's tests |
 
-Status: 0.4.6. Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.
+Status: 0.5.0 (automations: first version, web sources only; being piloted). Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.

@@ -30,7 +30,7 @@ function posix(path: string): string {
 }
 
 /** The machine the module sees; `files` and `folders` can change during a test. */
-function standIn(on: On, files: Record<string, string>, folders: Record<string, string[]>, ran: string[][] = []): void {
+function standIn(on: On, files: Record<string, string>, folders: Record<string, string[]>, ran: string[][] = [], notices: unknown[][] = []): void {
   on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_DATA: DATA } }))
   on('clock.now', () => ({ value: NOW }))
   on('fs.read', (_$, e) => {
@@ -49,7 +49,9 @@ function standIn(on: On, files: Record<string, string>, folders: Record<string, 
   })
   on('process.run', (_$, e) => {
     ran.push(e.argv.map(posix))
-    return { value: { exitCode: 0, stdout: JSON.stringify(VIEW), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    // automate.py notices gives each waiting notice once, as the real one marks them sent.
+    const stdout = e.argv.includes('notices') ? JSON.stringify(notices.shift() ?? []) : JSON.stringify(VIEW)
+    return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('turn.complete', () => ({ text: '' }))
@@ -208,4 +210,29 @@ test('without plugboard search-once starts, draws nothing and sends no toast of 
   expect(await ui.find({ type: 'Text', text: /Ready$/ })).toBeUndefined()
   await ui.unmount()
   expect(toasts).toEqual([])
+})
+
+test('a briefing sends one notice through the hub, with its topic for the relay, and never twice', async ($, on) => {
+  const hub = fakeHub(on)
+  const notices = [[], [{ level: 'info', title: 'ai-briefing: 2 picks', body: '9 · Tool A\n7 · Tool B', topic: 'search-once.briefing.result', url: '/r/ai/quick/x.md' },
+    { level: 'error', title: 'other: run failed', body: 'why. fix', topic: 'search-once.briefing.failed' }]]
+  standIn(on, READY, PYTHON, [], notices)
+  await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: false })
+  await $.turn.complete(TURN)
+  await $.turn.complete(TURN)
+  // Guards: a briefing that never reaches the person's phone, or reaches it twice (design automations.md, section 8).
+  expect(hub.notified.map(one => [one.level, one.title, one.topic])).toEqual([
+    ['info', 'ai-briefing: 2 picks', 'search-once.briefing.result'],
+    ['error', 'other: run failed', 'search-once.briefing.failed'],
+  ])
+  expect(hub.notified[0]?.url).toBe('/r/ai/quick/x.md')
+})
+
+test('without plugboard briefing notices are not taken: they wait for a session with the hub', async ($, on) => {
+  const ran: string[][] = []
+  standIn(on, READY, PYTHON, ran, [[{ level: 'info', title: 't', topic: 'search-once.briefing.result' }]])
+  await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: false })
+  await $.turn.complete(TURN)
+  // Guards: a notice marked sent while nothing could carry it.
+  expect(ran.some(argv => argv.includes('notices'))).toBe(false)
 })
