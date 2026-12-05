@@ -23,7 +23,9 @@ In Claude Code:
 /plugin install search-once@search-once
 ```
 
-Then start a new session: the plugin installs its tools in the background (a few minutes, once). Ask for research in
+Then start a new session: the plugin installs its tools in the background (1 to 3 minutes, once), says so in one line,
+and says again when they are ready. Type `/search-once:setup` at any time to see how far it is, install it now, or
+find out what your computer is missing (on Windows it offers to install Git for Windows). Ask for research in
 your own words, for example "research how people turn web pages into clean Markdown, light depth".
 
 ## What it needs

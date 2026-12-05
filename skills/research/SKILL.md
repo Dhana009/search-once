@@ -40,11 +40,10 @@ skips steps 6 and 8 (one round, no audit): note each skip with `runlog.py note` 
 
 **Before step 1, and before anything else**, run `"<python>" "<plugin>/scripts/setup.py" check`. The plugin installs its
 own tools (its Python included) in the background at the first session after it is installed or updated, which takes a
-few minutes. On Windows without Git Bash (your shell is PowerShell, and
-`<python>` does not exist), tell the person in one line: install Git for Windows (https://git-scm.com/download/win),
-then restart Claude Code, and the tools install themselves; stop there. When `<python>` does not exist yet, or the check exits 6, tell the person in one line that the tools are
-still installing (the check names the install log) and to ask again in a few minutes; a timer or program run ends with
-`stopped` and that reason.
+few minutes. When `<python>` does not exist yet, the check exits 6, or there is no Bash tool (Windows without Git
+Bash), follow the plugin's setup skill (`search-once:setup`): it reports how far the install is, installs it now, or
+says what the computer is missing and offers to install it. Start the research only when it says ready. A timer or
+program run instead ends with `stopped` and the report's line.
 
 ## Step 1: the brief (only with a person)
 

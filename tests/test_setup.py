@@ -82,6 +82,31 @@ class SetupTest(unittest.TestCase):
         self.assertIn("· turns a web page", self.hook("run", "setup.py", "check").stdout)
 
     @unittest.skipIf(os.name == "nt", "a stand-in uv cannot be a .exe; the real install is checked on Windows in CI")
+    def test_the_report_says_where_the_install_stands(self):
+        # Guards: a person told only "restart", never knowing whether the install is running, done or broken.
+        self.assertTrue(self.hook("report").stdout.startswith("not installed yet:"))
+        self.data.mkdir(parents=True)
+        (self.data / "installing").mkdir()
+        (self.data / "install.state").write_text("step 2 1 Python 3.12\n")
+        self.assertRegex(self.hook("report").stdout, r"^installing: step 2 of 3, Python 3\.12, for \d+ s so far")
+        (self.data / "installing").rmdir()
+        self.fake_uv() if not (self.data / "bin").exists() else None
+        done = self.hook("install")
+        self.assertIn('"systemMessage": "search-once: its tools are installed and ready', done.stdout)
+        self.assertTrue(self.hook("report").stdout.startswith("ready: search-once's tools are installed"))
+
+    @unittest.skipIf(os.name == "nt", "a stand-in uv cannot be a .exe; the real install is checked on Windows in CI")
+    def test_a_failed_install_says_where_and_tells_the_session(self):
+        # Guards: a failed install that nobody hears about.
+        (self.bin / "curl").write_text('#!/bin/sh\nexit 22\n')
+        (self.bin / "curl").chmod(0o755)
+        out = self.hook("install", path=f"{self.bin}:/usr/bin:/bin")
+        self.assertIn("installing its tools failed at: uv, the installer", out.stdout)
+        report = self.hook("report").stdout
+        self.assertTrue(report.startswith("failed: uv, the installer"), report)
+        self.assertIn("uv download failed", report)
+
+    @unittest.skipIf(os.name == "nt", "a stand-in uv cannot be a .exe; the real install is checked on Windows in CI")
     def test_a_changed_lock_installs_again_and_an_unchanged_one_does_not(self):
         # Guards: an update never reaching the user, or every session reinstalling.
         self.fake_uv()

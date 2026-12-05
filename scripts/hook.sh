@@ -4,7 +4,10 @@
 # and tar; no Python, no sudo, nothing outside the data folder.
 #   hook.sh status            SessionStart (sync): one line while the tools are not ready; silent when they are.
 #   hook.sh install           SessionStart (async): the install, when the lock changed or nothing is installed.
+#   hook.sh setup             the install now, in the foreground, printing each step, then the report (/search-once:setup).
+#   hook.sh report            the install's state in plain words: not installed, installing (which step), ready, failed.
 #   hook.sh run <script> ...  runs a plugin script with the installed Python; quiet (exit 0) when not installed yet.
+# Each step is written to ${CLAUDE_PLUGIN_DATA}/install.state, so the state is known at any moment.
 root=${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 data=${CLAUDE_PLUGIN_DATA:-}
 lock="$root/deps/requirements.lock"
@@ -15,7 +18,14 @@ case "$(uname -s)" in
 esac
 uv="$data/bin/uv$exe"
 
-[ -n "$data" ] || { [ "$1" = install ] && echo "search-once: CLAUDE_PLUGIN_DATA is not set; run this from Claude Code"; exit 0; }
+[ -n "$data" ] || { case "$1" in install|setup|report) echo "search-once: CLAUDE_PLUGIN_DATA is not set; run this from Claude Code (/search-once:setup)" ;; esac; exit 0; }
+state="$data/install.state"
+STEPS=3
+
+step() {  # step <n> <what>: the current step, for the report and the log
+  echo "step $1 $(date +%s) $2" > "$state"
+  echo "step $1 of $STEPS: $2"
+}
 
 ready() {
   [ -x "$python" ] && cmp -s "$lock" "$data/requirements.lock"
@@ -79,30 +89,77 @@ install() {
   fi
   trap 'rmdir "$data/installing" 2>/dev/null' EXIT; trap 'exit 1' HUP INT TERM
   want_python=$(sed -n 's/^python //p' "$root/deps/uv.txt")
+  started=$(date +%s)
   {
     echo "install $(date '+%Y-%m-%d %H:%M:%S')"
-    get_uv &&  # a venv of the right Python is updated in place, never wiped: another session may be using it
+    step 1 "uv, the installer (checked by its sha256)" && get_uv &&
+    # a venv of the right Python is updated in place, never wiped: another session may be using it
+    step 2 "Python $want_python" &&
     { [ "$("$python" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)" = "$want_python" ] ||
       UV_PYTHON_INSTALL_DIR="$data/python" UV_CACHE_DIR="$data/cache" UV_PYTHON_PREFERENCE=only-managed \
         "$uv" venv --quiet --clear --python "$want_python" "$data/venv"; } &&
+    step 3 "the research tools (Scrapling, pdfplumber, Agent Reach, yt-dlp)" &&
     UV_CACHE_DIR="$data/cache" "$uv" pip install --quiet --python "$python" --exclude-newer 2026-12-05T00:00:00Z \
       --require-hashes -r "$lock" &&
-    cp "$lock" "$data/requirements.lock" && echo "done" || echo "failed"
+    cp "$lock" "$data/requirements.lock" &&
+    echo "done $(date '+%Y-%m-%d %H:%M') $(( $(date +%s) - started ))" > "$state" && echo "done" ||
+    { echo "failed $(sed -n 's/^step [0-9]* [0-9]* //p' "$state" 2>/dev/null)" > "$state"; echo "failed"; }
     rm -rf "$data/cache"
   } > "$data/install.log" 2>&1
+}
+
+report() {
+  if ready; then
+    took=$(sed -n 's/^done \([^ ]* [^ ]*\) \([0-9]*\)$/installed \1, in \2 s/p' "$state" 2>/dev/null)
+    echo "ready: search-once's tools are installed${took:+ ($took)}; $("$python" --version 2>&1)."
+    "$python" "$root/scripts/setup.py" check | sed 's/^/  /'
+  elif [ -d "$data/installing" ]; then
+    set -- $(cat "$state" 2>/dev/null)
+    if [ "$1" = step ]; then
+      shift; n=$1; since=$2; shift 2
+      echo "installing: step $n of $STEPS, $*, for $(( $(date +%s) - since )) s so far. Usually 1 to 3 minutes in all."
+    else
+      echo "installing: starting."
+    fi
+  elif grep -q '^failed' "$state" 2>/dev/null; then
+    echo "failed: $(sed -n 's/^failed //p' "$state" 2>/dev/null). The end of the install log ($data/install.log):"
+    grep -v '^step ' "$data/install.log" 2>/dev/null | tail -6 | sed 's/^/  /'
+  else
+    echo "not installed yet: it starts by itself at the next session, or now with /search-once:setup."
+  fi
+}
+
+finished() {  # for the background hook: one message when the install ends, shown to the person and to Claude
+  case "$(sed -n '1s/ .*//p' "$state" 2>/dev/null)" in
+    done) text="search-once: its tools are installed and ready ($(sed -n 's/^done [^ ]* [^ ]* \([0-9]*\)$/\1 s/p' "$state"))." ;;
+    failed) text="search-once: installing its tools failed at: $(sed -n 's/^failed //p' "$state"). Type /search-once:setup to see why and fix it." ;;
+    *) return 0 ;;
+  esac
+  printf '{"systemMessage": "%s", "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "%s"}}\n' "$text" "$text"
 }
 
 case "$1" in
   status)
     ready && exit 0
     if [ -d "$data/installing" ]; then
-      echo "search-once: installing its tools in the background (first session after install or update, a few minutes)."
-    elif grep -q '^failed' "$data/install.log" 2>/dev/null; then
-      echo "search-once: installing its tools failed; see $data/install.log. It tries again at the next session."
+      echo "search-once: installing its tools in the background (1 to 3 minutes). Type /search-once:setup to see progress."
+    elif grep -q '^failed' "$state" 2>/dev/null; then
+      echo "search-once: the last install of its tools failed; it tries again now. Type /search-once:setup to see why or fix it."
     else
-      echo "search-once: its tools install in the background now (first session after install or update, a few minutes)."
+      echo "search-once: its tools install in the background now (1 to 3 minutes, once). Type /search-once:setup to see progress."
     fi ;;
-  install) install ;;
+  install)
+    ready && exit 0
+    install
+    finished ;;
+  setup)
+    if ! ready; then
+      echo "installing search-once's tools now (1 to 3 minutes)..."
+      install
+      grep -E '^step |^done|^failed|refused' "$data/install.log" 2>/dev/null | sed 's/^/  /'
+    fi
+    report ;;
+  report) report ;;
   run)
     shift
     [ -x "$python" ] || exit 0
