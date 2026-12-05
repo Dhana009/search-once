@@ -190,8 +190,9 @@ def finish(name: str, run: str, now: datetime.datetime = None) -> int:
     picks = len(ranked["picks"])
     briefing.add_readme_line(root, topic, path, f"{now.strftime('%Y-%m-%d %H:%M')} {name}: {picks} "
                                                 f"pick{'' if picks == 1 else 's'}")
-    briefing.add_seen(folder, [item["link"] for item in ranked["picks"]], now.date())
     trial = run == state.get("trial_run")
+    if not trial:  # a trial sends nothing, so it must not mark items as sent
+        briefing.add_seen(folder, [item["link"] for item in ranked["picks"]], now.date())
     if picks and not trial:
         lines = [f"{item['score']:g} · {' '.join(str(item.get('line', '')).split())}" for item in ranked["picks"]]
         notice.queue("info", f"{name}: {picks} pick{'' if picks == 1 else 's'}", "\n".join(lines), notice.RESULT,

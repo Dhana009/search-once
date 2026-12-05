@@ -140,6 +140,8 @@ class AutomateTest(unittest.TestCase):
         trial = pathlib.Path(state["trial"]["briefing"])
         self.assertTrue(trial.is_file())
         self.assertEqual(notice.take(), [])  # a trial is shown in the chat, never sent
+        # Guards: a trial marking its picks as sent, so the first real run would skip them.
+        self.assertFalse((store.folder("ai-briefing") / "seen.json").exists())
         self.assertEqual(say(automate.switch, "ai-briefing", True)[0], 0)
         self.items[0] = dict(self.items[0], link="https://b.dev", line="Tool B")
         self.assertEqual(say(automation_run.start, "ai-briefing")[0], 0)
@@ -149,6 +151,7 @@ class AutomateTest(unittest.TestCase):
                          ("search-once.briefing.result", "info", "ai-briefing: 1 pick"))
         self.assertIn("Tool B", sent[0]["body"])
         self.assertEqual(notice.take(), [])  # sent once
+        self.assertTrue((store.folder("ai-briefing") / "seen.json").exists())  # a real run marks its picks as sent
         briefing = pathlib.Path(sent[0]["url"])
         text = briefing.read_text(encoding="utf-8")
         self.assertEqual(briefing.parent.resolve(), (self.here / "research" / "ai-briefing" / "quick").resolve())
