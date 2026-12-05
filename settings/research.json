@@ -346,6 +346,7 @@
       "instagram.com"
     ],
     "criterion_max": 2,
+    "always_days": 7,
     "half_life_hours": 48,
     "mmr_weight": 0.7,
     "minimum_score": 5,

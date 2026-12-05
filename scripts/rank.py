@@ -69,13 +69,32 @@ def _number(value) -> float:
         return 0.0
 
 
+def _find(scores: dict, name: str):
+    """The model's key for a criterion, or None: its own name, or a shorter name whose words are all in it."""
+    name = name.strip().lower()
+    if name in scores:
+        return name
+    words = set(WORD.findall(name))
+    for key in scores:
+        found = set(WORD.findall(key))
+        if found and found <= words:
+            return key
+    return None
+
+
+def _criterion_value(scores: dict, name: str) -> float:
+    """The model's score for a criterion: its own name, or a shorter name whose words are all in it ("Use" for
+    "You can use it, or it changes something you do"), since the model often shortens long names (2026-12-06 trial)."""
+    key = _find(scores, name)
+    return _number(scores[key]) if key is not None else 0.0
+
+
 def score(item: dict, criteria: list, most: int) -> float:
     """0 to 10: each criterion's score (clipped to 0..most) times its weight, over the most it could be."""
     total = sum(c["weight"] for c in criteria) * most
     if total <= 0:
         return 0.0
-    got = sum(min(max(_number(item["scores"].get(c["name"].strip().lower())), 0), most) * c["weight"]
-              for c in criteria)
+    got = sum(min(max(_criterion_value(item["scores"], c["name"]), 0), most) * c["weight"] for c in criteria)
     return 10 * got / total
 
 
@@ -128,12 +147,17 @@ def rank(candidates: list, brief: dict, seen: set, now: datetime.datetime, value
             raw = score(item, brief["criteria"], auto["criterion_max"])
             item["score"] = round(aged(raw, item.get("date"), now, auto["half_life_hours"]), 1)
             items.append(item)
+    if any(i["scores"] for i in items) and not any(_find(i["scores"], c["name"]) is not None
+                                                    for i in items for c in brief["criteria"]):
+        raise ValueError("the scores the run wrote match none of the brief's criteria names")
     oldest = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
     # Highest score first; a tie goes to the newer item, then the link, so the order never depends on the input's.
     items.sort(key=lambda i: (-i["score"], -(_when(i.get("date")) or oldest).timestamp(), i["key"]))
     weight, picks, per_kind = auto["mmr_weight"], [], {}
     hosts = brief.get("always") or []
-    forced = [i for i in items if always(i, hosts)]  # never dropped: not by the minimum, the count or the kind limit
+    recent = datetime.timedelta(days=auto["always_days"])
+    # Never dropped: not by the minimum, the count or the kind limit; only a post newer than always_days (or undated).
+    forced = [i for i in items if always(i, hosts) and (_when(i.get("date")) is None or now - _when(i.get("date")) <= recent)]
     for one in forced:
         picks.append(one)
         kind = str(one.get("category", "")).strip().lower()

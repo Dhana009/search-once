@@ -93,11 +93,32 @@ class RankTest(unittest.TestCase):
         self.assertEqual([p["link"] for p in picked["picks"]], ["https://www.anthropic.com/news/x"])
         self.assertEqual(len(rank.rank([low, other], brief(), set(), NOW, self.values)["picks"]), 0)
 
+    def test_an_old_post_from_an_always_listed_host_is_not_forced(self):
+        # Guards: the first run listing a lab's whole backlog as if it were new.
+        old = item("Old Anthropic post", "https://anthropic.com/news/old", fits=0, use=0, date="2026-11-01T00:00:00+00:00")
+        self.assertEqual(rank.rank([old], brief(always=["anthropic.com"]), set(), NOW, self.values)["picks"], [])
+
     def test_always_listed_items_may_pass_the_count_and_the_kind_limit(self):
         # Guards: the count or most-per-kind quietly hiding a lab post.
         posts = [item(f"Anthropic post {n}", f"https://anthropic.com/news/{n}", fits=0, use=0) for n in range(4)]
         picked = rank.rank(posts, brief(always=["anthropic.com"], count=2, most_per_category=1), set(), NOW, self.values)
         self.assertEqual(len(picked["picks"]), 4)
+
+    def test_a_shortened_criterion_name_still_scores(self):
+        # Guards: a trial where the model wrote "Fits" and "Use" for long criterion names and every item scored 0.
+        short = {"line": "x", "link": "https://a.example/1", "date": "2026-12-06T09:00:00+00:00", "category": "t",
+                 "scores": {"fits": 2, "use": 2}}
+        criteria = [{"name": "Fits what you care about (Look for)", "weight": 3},
+                    {"name": "You can use it, or it changes something you do", "weight": 2}]
+        picked = rank.rank([short], brief(criteria=criteria), set(), NOW, self.values)
+        self.assertGreater(picked["picks"][0]["score"], 8.0)
+
+    def test_scores_that_match_no_criterion_fail_loudly(self):
+        # Guards: a briefing of zero scores being delivered as if it were a ranking.
+        odd = {"line": "x", "link": "https://a.example/1", "date": "2026-12-06", "category": "t",
+               "scores": {"banana": 2}}
+        with self.assertRaises(ValueError):
+            rank.rank([odd], brief(), set(), NOW, self.values)
 
     def test_nothing_good_means_no_picks(self):
         # Guards: a notice sent on a slow day with nothing worth it.
