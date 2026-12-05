@@ -13,11 +13,11 @@ rounds) are full runs with saved sources and checked notes; before one starts, C
 15 minutes, 25 to 30, an hour or more) and what it may cost, and asks (twice for medium and deep). Each run then works in its own fresh session in the
 background, one reader per source, so you keep working in your chat and the run does not pay to re-read it.
 
-**Free tools, not free to run.** It uses free tools on your machine, but a run spends your Claude usage: up to 0.8M (light),
+**Free tools, not free to run.** It uses free tools on your machine, but a run spends your Claude usage: up to 1.2M (light),
 3M (medium) or 5M (deep) tokens per run and 6M a day for the runs under one research folder (runs started from different folders each get their own day), set in your settings. The caps count
 everything a run uses, Claude's own searching and reading and every helper's, from Claude Code's own records of the
 session (cached re-reads count a tenth, as they cost a tenth); a run whose records cannot be read stops. A run in its own session (`run.py`: every run started by a timer, and every full run you approve unless you choose "run it here") also has a hard dollar stop
-that counts everything, the coordinator included: $2.40 light, $9 medium, $15 deep (`timer.max_budget_usd`), and it
+that counts everything, the coordinator included: $3.60 light, $9 medium, $15 deep (`timer.max_budget_usd`), and it
 stops at 180 minutes. Budget with that in mind. Reading pages through your logged-in browser and paid services are off until you turn them on.
 
 ## Install
@@ -108,4 +108,4 @@ stops if a settings value looks like a key.
 | `types/` | plugboard's hub contract, for the plugboard tab |
 | `tests/` | one test file per script, and the plugboard tab's tests |
 
-Status: 0.4.5. Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.
+Status: 0.4.6. Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.
