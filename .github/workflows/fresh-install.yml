@@ -29,7 +29,8 @@ jobs:
       - name: the session line and the setup report before the install
         run: |
           sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" status
-          sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" report | tee /dev/stderr | grep -q "^not installed yet:"
+          out=$(sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" report); echo "$out"
+          case "$out" in "not installed yet:"*) ;; *) exit 1 ;; esac
       - name: the background install
         run: |
           start=$(date +%s)
@@ -39,7 +40,8 @@ jobs:
           grep -q '^done' "$CLAUDE_PLUGIN_DATA/install.log"
       - name: /search-once:setup after the install
         run: |
-          sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" setup | tee /dev/stderr | grep -q "^ready: search-once's tools are installed"
+          out=$(sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" setup); echo "$out"
+          case "$out" in "ready: search-once's tools are installed"*) ;; *) exit 1 ;; esac
       - name: the plugin's own Python
         run: |
           py="$CLAUDE_PLUGIN_DATA/venv/bin/python"; [ -x "$py" ] || py="$CLAUDE_PLUGIN_DATA/venv/Scripts/python.exe"
