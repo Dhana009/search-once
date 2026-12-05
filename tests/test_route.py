@@ -109,7 +109,8 @@ class RouteTest(unittest.TestCase):
         # Guards: an unwatched run driving the signed-in browser for an automation that never named it.
         values = settings.load()
         values["automations"]["ways_now"].append("neo")
-        with unittest.mock.patch.object(route.settings, "load", return_value=values):
+        with unittest.mock.patch.object(route.settings, "load", return_value=values), \
+                unittest.mock.patch.object(route.neo, "why_not", return_value=""):  # neo connected and running
             found = route.read_all("a", self.run, self.brief(row("A")), DAY)
             self.assertIn("neo: not used by this automation", found[0]["why"])
             found = route.read_all("a", self.run, self.brief(row("A"), row("X", "https://x.com/", "neo")), DAY)
