@@ -10,12 +10,15 @@ What is in this file:
 - folder: the login folder a run uses: CLAUDE_CONFIG_DIR when set, else the recorded one, else "".
 - run_env: the environment for a claude -p subprocess, with that folder.
 - not_logged_in: whether a run's output says it had no login.
+- preflight: claude auth status before anything is read or spent (no model call): why the run cannot log in, or "".
 - short: the folder's last two parts, for a notice (never the whole path).
 """
 
+import json
 import os
 import pathlib
 import re
+import subprocess
 
 import settings
 
@@ -63,6 +66,21 @@ def run_env() -> dict:
 def not_logged_in(output: str) -> bool:
     """True when a claude -p output says it had no login."""
     return bool(NOT_LOGGED_IN.search(output or ""))
+
+
+def preflight(claude: str) -> str:
+    """Why claude has no login with this folder ("login: run /login in the config folder X"), or "" when it has one
+    or the check itself could not tell (the run's own output is checked too). Runs before the sources are read, so a
+    logged-out run never spends Apify money (a side review's find, 2026-12-06)."""
+    try:
+        done = subprocess.run([claude, "auth", "status"], capture_output=True, text=True, timeout=30,
+                              env=run_env(), check=False)
+        found = json.loads(done.stdout or "{}")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return ""
+    if isinstance(found, dict) and found.get("loggedIn") is False:
+        return f"login: run /login in the config folder {short()}"
+    return ""
 
 
 def short(path: str = None) -> str:

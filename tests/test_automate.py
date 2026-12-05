@@ -56,6 +56,7 @@ class AutomateTest(unittest.TestCase):
                        "date": datetime.datetime.now().astimezone().isoformat(), "scores": FULL, "reason": "you use PDFs"},
                       {"line": "Weak thing", "link": "https://w.dev", "category": "misc", "scores": {}, "reason": "-"}]
         self.commands = []
+        self.logged_in = True
         patcher = unittest.mock.patch.object(automation_run.subprocess, "run", side_effect=self.fake_claude)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -78,6 +79,8 @@ class AutomateTest(unittest.TestCase):
 
     def fake_claude(self, command, **_):
         """What a real run leaves: a session record with one model call, candidates.json, then finish."""
+        if command[1:3] == ["auth", "status"]:
+            return subprocess.CompletedProcess(command, 0, stdout=json.dumps({"loggedIn": self.logged_in}))
         self.commands.append(command)
         session = command[command.index("--session-id") + 1]
         name, run = command[2].split("finish ")[-1].split()[:2]
@@ -253,7 +256,7 @@ class AutomateTest(unittest.TestCase):
         automation_run.subprocess.run.side_effect = claude
         code, out = say(automation_run.start, "ai-briefing", True, "person")
         self.assertEqual(code, 0, out)
-        self.assertEqual(seen, [str(self.here / "claude")])
+        self.assertEqual(seen, [str(self.here / "claude")] * 2)  # the login check and the run itself
         self.assertIn("Tokens: 1500 of", pathlib.Path(store.state("ai-briefing")["last_briefing"]).read_text(
             encoding="utf-8"))  # the record was found in that folder too
 
@@ -263,6 +266,8 @@ class AutomateTest(unittest.TestCase):
         self.added()
 
         def logged_out(command, stdout=None, **_):
+            if command[1:3] == ["auth", "status"]:  # the check could not tell: the run's own output must
+                return subprocess.CompletedProcess(command, 1, stdout="")
             stdout.write("Not logged in · Please run /login\n")
             return subprocess.CompletedProcess(command, 1)
         automation_run.subprocess.run.side_effect = logged_out
@@ -277,6 +282,18 @@ class AutomateTest(unittest.TestCase):
         log = automation_run.run_folder("ai-briefing", state["last_run_id"]) / "run-log.md"
         self.assertIn("stopped · login:", log.read_text(encoding="utf-8"))
         os.environ.pop("CLAUDE_CONFIG_DIR")
+
+    def test_a_logged_out_run_stops_before_any_source_is_read(self):
+        # Guards: a login broken for days spending Apify money on every run before claude -p fails (side review).
+        self.added()
+        self.logged_in = False
+        with unittest.mock.patch.object(automation_run.route, "read_all") as read:
+            code, out = say(automation_run.start, "ai-briefing")
+        self.assertEqual(code, 1)
+        read.assert_not_called()
+        self.assertEqual(self.commands, [])  # no headless run either
+        self.assertIn("login: run /login", store.state("ai-briefing")["last_result"])
+        self.assertEqual(notice.take()[0]["topic"], notice.FAILED)
 
     def test_a_research_run_with_no_login_says_so(self):
         # Guards: run.py (a timer's research run) reporting a logged-out run as some other failure.

@@ -253,6 +253,10 @@ def start(name: str, trial: bool = False, by: str = "timer", now: datetime.datet
         encoding="utf-8", newline="\n")
     if trial:
         store.update(name, trial_run=run)
+    why = login_folder.preflight(values["timer"]["claude_command"])
+    if why:  # before any source is read: a logged-out run spends no Apify money
+        _end_log(name, run, "stopped", why, None)
+        return _fail(name, why, "Then run it again: automate.py run " + name, run)
     try:
         route.read_all(name, run_folder(name, run), brief, now.date())
     except Exception as error:  # noqa: BLE001 - the run can still search; the briefing names what went wrong
