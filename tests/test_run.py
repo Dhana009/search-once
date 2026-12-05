@@ -42,6 +42,9 @@ class RunTest(unittest.TestCase):
         patcher = unittest.mock.patch.object(run.subprocess, "run", side_effect=fake_claude)
         patcher.start()
         self.addCleanup(patcher.stop)
+        tools = unittest.mock.patch.object(run, "lacks_tools", return_value=False)
+        tools.start()
+        self.addCleanup(tools.stop)
         self.own = here / "own.json"
         self.values = {"research_root": str(research), "timer": {"claude_command": "claude"}}
         self.own.write_text(json.dumps(self.values))
@@ -55,6 +58,20 @@ class RunTest(unittest.TestCase):
         self.home.cleanup()
         os.environ.pop(settings.USER_ENV, None)
         self.folder.cleanup()
+
+    def test_a_python_without_the_pdf_reader_starts_nothing(self):
+        with unittest.mock.patch.object(run, "lacks_tools", return_value=True):
+            self.assertEqual(run.start("t", "r", str(self.brief), "program"), 1)
+        self.assertFalse(self.args.exists())
+
+    def test_the_run_uses_the_plugins_own_python_when_its_data_folder_has_one(self):
+        venv = pathlib.Path(self.home.name, "venv", "Scripts" if os.name == "nt" else "bin")
+        venv.mkdir(parents=True)
+        python = venv / ("python.exe" if os.name == "nt" else "python")
+        python.write_text("")
+        self.assertEqual(run.plugin_python(), python.as_posix())
+        self.assertIn(python.as_posix(), run.PROMPT.format(by="x", topic="t", report="r", brief="b", plugin="p",
+                                                         python=run.plugin_python()))
 
     def test_an_unapproved_brief_starts_nothing(self):
         # Guards: a timer researching (and spending on) a brief nobody approved (R2, R3).

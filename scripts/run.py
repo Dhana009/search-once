@@ -50,6 +50,22 @@ def budget(values: dict, brief_path: str) -> float:
     return caps.get(depth or values["default_depth"], caps[values["default_depth"]])
 
 
+def plugin_python() -> str:
+    """The plugin's own Python (the venv in its data folder, where pdfplumber and the fetch tools are installed) when
+    the data folder is known, else the Python running this script."""
+    folder = settings.data_folder()
+    for part in (("venv", "bin", "python"), ("venv", "Scripts", "python.exe")):
+        if folder and folder.joinpath(*part).is_file():
+            return folder.joinpath(*part).as_posix()
+    return pathlib.Path(sys.executable).as_posix()
+
+
+def lacks_tools(python: str) -> bool:
+    """True when this Python cannot read PDFs: it is not the plugin's own (2026-12-06: a run started with another
+    Python could not save 4 of 5 papers and stopped)."""
+    return subprocess.run([python, "-c", "import pdfplumber"], capture_output=True, check=False).returncode != 0
+
+
 def command(topic: str, report: str, brief_path: str, by: str) -> list:
     """The headless Claude Code command for one run."""
     values = settings.load()
@@ -57,7 +73,7 @@ def command(topic: str, report: str, brief_path: str, by: str) -> list:
     # Only the plugin's own scripts and three search APIs: a planted line in a page cannot run anything else.
     # Read reaches only the research folder, the plugin and the brief; Write and Edit only the research folder;
     # Grep and Glob are not allowed (no path limit). "//" starts an absolute path in a permission rule.
-    python, plugin = pathlib.Path(sys.executable).as_posix(), settings.PLUGIN_ROOT.as_posix()
+    python, plugin = plugin_python(), settings.PLUGIN_ROOT.as_posix()
     swap = {"{python}": python, "{plugin}": plugin, "{research_rule}": rule_path(runlog.base()),
             "{plugin_rule}": rule_path(settings.PLUGIN_ROOT), "{brief_rule}": rule_path(brief_path)}
     tools = []
@@ -83,6 +99,9 @@ def start(topic: str, report: str, brief_path: str, by: str = "timer") -> int:
     missing = brief_gate.problems(path.read_text(encoding="utf-8"), template)
     if missing:
         return runlog.refuse(by, brief_path, "brief not approved or not complete: " + "; ".join(missing[:3]))
+    if lacks_tools(plugin_python()):
+        return runlog.refuse(by, brief_path, "this Python is not the plugin's own (no pdfplumber): run run.py with the "
+                             "venv Python in the plugin's data folder (or set CLAUDE_PLUGIN_DATA), or run /search-once:setup")
     started = datetime.datetime.now().replace(microsecond=0)
     out = runlog.base() / f"run-output-{datetime.datetime.now().strftime('%Y%m%d-%H%M%S')}.log"
     out.parent.mkdir(parents=True, exist_ok=True)

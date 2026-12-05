@@ -108,4 +108,4 @@ stops if a settings value looks like a key.
 | `types/` | plugboard's hub contract, for the plugboard tab |
 | `tests/` | one test file per script, and the plugboard tab's tests |
 
-Status: 0.4.4. Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.
+Status: 0.4.5. Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.
