@@ -125,6 +125,11 @@ def cron_lines(python: str, launcher: str, minutes: int) -> list:
     return [f"*/{minutes} * * * * {command} {CRON_MARK}", f"@reboot {command} {CRON_MARK}"]
 
 
+def _uid() -> int:
+    """This user's id for launchctl's gui/<uid> domain (only a Mac reaches it; 0 elsewhere, for the tests)."""
+    return os.getuid() if hasattr(os, "getuid") else 0
+
+
 def _run(command: list, **options) -> subprocess.CompletedProcess:
     return subprocess.run(command, capture_output=True, text=True, check=False, **options)
 
@@ -158,7 +163,7 @@ class Scheduler:
             path = self._plist_path()
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(plist(python, launcher, self.minutes, str(self.data / "tick-scheduler.log")))
-            domain = f"gui/{os.getuid()}"
+            domain = f"gui/{_uid()}"
             self.run(["launchctl", "bootout", f"{domain}/{LABEL}"])
             done = self.run(["launchctl", "bootstrap", domain, str(path)])
             if done.returncode != 0:
@@ -193,7 +198,7 @@ class Scheduler:
 
     def remove(self) -> str:
         if self.kind == "mac":
-            self.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"])
+            self.run(["launchctl", "bootout", f"gui/{_uid()}/{LABEL}"])
             self._plist_path().unlink(missing_ok=True)
             return f"launchd agent {LABEL}"
         if self.kind == "windows":
@@ -217,7 +222,7 @@ class Scheduler:
         """"installed: <what>" or "not installed"."""
         if self.kind == "mac":
             on = self._plist_path().exists() and self.run(
-                ["launchctl", "print", f"gui/{os.getuid()}/{LABEL}"]).returncode == 0
+                ["launchctl", "print", f"gui/{_uid()}/{LABEL}"]).returncode == 0
             return f"installed: launchd agent {LABEL}" if on else "not installed"
         if self.kind == "windows":
             on = self.run(["schtasks", "/Query", "/TN", TASK]).returncode == 0
