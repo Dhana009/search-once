@@ -164,7 +164,9 @@ class AutomateTest(unittest.TestCase):
         self.assertNotIn("WebFetch(domain:x.com)", tools)  # neo rows are never fetched
         self.assertFalse([t for t in tools if t.startswith("Bash") and "automate.py" not in t])
         self.assertFalse([t for t in tools if t in ("Bash", "WebFetch", "Write", "Edit", "Agent")])
-        writes = [t for t in tools if t.startswith("Write")]
+        # Claude Code matches file rules only as Edit(path) (a Write(path) rule is ignored: 2026-12-06 trial).
+        self.assertFalse([t for t in tools if t.startswith("Write")])
+        writes = [t for t in tools if t.startswith("Edit")]
         self.assertEqual(len(writes), 1)
         self.assertIn("/runs/", writes[0])
         self.assertEqual(command[command.index("--max-budget-usd") + 1], "0.9")

@@ -199,7 +199,7 @@ def command(name: str, run: str, session: str, brief: dict) -> list:
     python, plugin = research_run.plugin_python(), settings.PLUGIN_ROOT.as_posix()
     folder, out = store.folder(name), run_folder(name, run)
     domains = automation_brief.domains(brief)
-    tools = [f"Read({_rule(folder)}/**)", f"Read({_rule(settings.PLUGIN_ROOT)}/**)", f"Write({_rule(out)}/**)",
+    tools = [f"Read({_rule(folder)}/**)", f"Read({_rule(settings.PLUGIN_ROOT)}/**)", f"Edit({_rule(out)}/**)",
              "WebSearch", f'Bash("{python}" "{plugin}/scripts/automate.py" tokens {name} {run})',
              f'Bash("{python}" "{plugin}/scripts/automate.py" finish {name} {run})']
     tools += [f"WebFetch(domain:{host})" for host in domains]
