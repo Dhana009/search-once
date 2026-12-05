@@ -103,7 +103,7 @@ test('while installing, the tab says the step and runs nothing', async ($, on) =
   await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
   hub.tab = 'search-once'
   const ui = await $.ui.mount({ ...PANEL, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /^Installing/ }))?.text).toBe('Installing 2/4')
+  expect((await ui.find({ type: 'Text', text: /^Installing/ }))?.text).toBe('Installing 2/3')
   expect((await ui.find({ type: 'Text', text: /^Python/ }))?.text).toBe('Python 3.12 · 40 s')
   expect(await ui.find({ type: 'Text', text: /^Today/ })).toBeUndefined()
   await ui.unmount()

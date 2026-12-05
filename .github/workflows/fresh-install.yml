@@ -60,6 +60,8 @@ jobs:
           grep -m1 "3.5 days" "$RUNNER_TEMP/research/smoke/sources/papers/att.txt"
       - name: Obscura opens a page drawn by its own code (the usual reader gets nothing from it)
         run: |
+          sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" obscura status
+          sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" obscura install
           "$PY" "$CLAUDE_PLUGIN_ROOT/scripts/save.py" smoke https://excalidraw.com/ --kind web --name drawn --title T --author A --who independent --page-date 2026-12-05 --no-person
           wc -c "$RUNNER_TEMP/research/smoke/sources/web/drawn.md"
           grep -m1 -i "drawings" "$RUNNER_TEMP/research/smoke/sources/web/drawn.md"

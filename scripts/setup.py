@@ -23,15 +23,14 @@ import settings
 
 
 def missing(values: dict = None, here: pathlib.Path = None) -> list:
-    """The tools not found: programs beside this Python, modules it cannot import, system programs, and Obscura."""
+    """The tools not found: programs beside this Python, modules it cannot import, and system programs."""
     values = values or settings.load()["setup"]
     here = here or pathlib.Path(sys.executable).parent
     gone = [name for name in values["programs"]
             if not ((here / name).is_file() or (here / f"{name}.exe").is_file())]  # .exe: Windows
     gone += [name for name in values["modules"] if importlib.util.find_spec(name) is None]
     gone += [name for name in values["system"] if not shutil.which(name)]
-    gone += [name for name in values.get("browser", {}) if browser_page.program() is None and not browser_page.no_build()]
-    return gone
+    return gone  # Obscura ("browser") is optional: installed only on the person's yes, never counted missing
 
 
 def check() -> int:
@@ -40,8 +39,9 @@ def check() -> int:
     gone = missing(values)
     for group in ("programs", "modules", "system", "browser"):
         for name, what in values.get(group, {}).items():
-            state = "missing" if name in gone else "no build for this machine" if group == "browser" \
-                and browser_page.no_build() else "ok"
+            state = "missing" if name in gone else "ok"
+            if group == "browser" and browser_page.program() is None:
+                state = "no build for this machine" if browser_page.no_build() else "not installed (optional)"
             print(f"{state}: {name} · {what}")
     if gone:
         print(f"the tools install in the background at the start of a session; see "

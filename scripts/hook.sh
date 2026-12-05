@@ -7,6 +7,8 @@
 #   hook.sh setup             the install now, in the foreground, printing each step, then the report (/search-once:setup).
 #   hook.sh report            the install's state in plain words: not installed, installing (which step), ready, failed.
 #   hook.sh run <script> ...  runs a plugin script with the installed Python; quiet (exit 0) when not installed yet.
+#   hook.sh obscura install|remove|status
+#                             Obscura, the optional browser: only on the person's yes (/search-once:setup), never by itself.
 # The tools: uv (deps/uv.txt), Python and the packages (deps/requirements.lock), and Obscura, the browser for a page that
 # needs one (deps/obscura.txt), each fixed to a tested release and checked by its sha256.
 # Each step is written to ${CLAUDE_PLUGIN_DATA}/install.state, so the state is known at any moment.
@@ -34,16 +36,15 @@ home_values() {  # the Home switches (plugin.json userConfig) Claude Code passes
 }
 home_values
 state="$data/install.state"
-STEPS=4
+STEPS=3
 
 step() {  # step <n> <what>: the current step, for the report and the log
   echo "step $1 $(date +%s) $2" > "$state"
   echo "step $1 of $STEPS: $2"
 }
 
-ready() {
-  [ -x "$python" ] && cmp -s "$lock" "$data/requirements.lock" &&
-    [ "$(cat "$data/obscura/version" 2>/dev/null)" = "$obscura_version" ]
+ready() {  # Obscura is not part of it: it is installed only when the person says yes (hook.sh obscura install)
+  [ -x "$python" ] && cmp -s "$lock" "$data/requirements.lock"
 }
 
 obscura_target() {  # the name Obscura's releases give this machine; none for Windows on ARM
@@ -158,7 +159,8 @@ install() {
     UV_CACHE_DIR="$data/cache" "$uv" pip install --quiet --python "$python" --exclude-newer 2026-12-05T00:00:00Z \
       --require-hashes -r "$lock" &&
     cp "$lock" "$data/requirements.lock" &&
-    step 4 "Obscura, the browser for pages that need one (checked by its sha256)" && get_obscura &&
+    # Obscura only when the person chose it earlier: then it moves to the tested release with the rest.
+    { [ ! -d "$data/obscura" ] || get_obscura; } &&
     echo "done $(date '+%Y-%m-%d %H:%M') $(( $(date +%s) - started ))" > "$state" && echo "done" ||
     { echo "failed $(sed -n 's/^step [0-9]* [0-9]* //p' "$state" 2>/dev/null)" > "$state"; echo "failed"; }
     rm -rf "$data/cache"
@@ -217,6 +219,22 @@ case "$1" in
     fi
     report ;;
   report) report ;;
+  obscura)
+    case "$2" in
+      install)
+        [ -e "$data/.search-once" ] || { echo "search-once's own tools are not installed yet: run /search-once:setup first"; exit 1; }
+        if get_obscura; then
+          [ -f "$data/obscura/obscura$exe" ] && echo "installed: Obscura $obscura_version in $data/obscura" ||
+            echo "no build: Obscura has no build for $(uname -s) $(uname -m)"
+        else
+          echo "failed: Obscura was not installed"; exit 1
+        fi ;;
+      remove) rm -rf "$data/obscura" && echo "removed: Obscura (pages that need a browser are skipped again)" ;;
+      *)
+        if [ -f "$data/obscura/obscura$exe" ]; then echo "installed: Obscura $(cat "$data/obscura/version")"
+        elif [ -f "$data/obscura/version" ]; then echo "no build: Obscura has no build for this machine"
+        else echo "not installed: Obscura (optional)"; fi ;;
+    esac ;;
   run)
     shift
     [ -x "$python" ] || exit 0

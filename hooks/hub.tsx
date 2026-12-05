@@ -34,7 +34,7 @@ const ORDER = 70
 // How often install.state is read while an install may still end in this session.
 const POLL_MS = 15_000
 // hook.sh's steps (STEPS there).
-const STEPS = 4
+const STEPS = 3
 
 /** Where the install stands, as hook.sh's report says it. */
 type Install =
@@ -93,13 +93,10 @@ async function readInstall($: EngineInterface): Promise<Install> {
   const state = ((await readText($, `${data}/install.state`)) ?? '').trim()
   const lock = await readText($, `${$.plugin.root}/deps/requirements.lock`)
   const installedLock = await readText($, `${data}/requirements.lock`)
-  // Ready as hook.sh's ready(): the plugin's Python is there, the installed lock is this version's, and Obscura's
-  // version file matches deps/obscura.txt. An install from before 0.4.0 has no Obscura yet and is not ready until the
-  // next session's install adds it.
-  const obscuraWanted = /^version (\S+)$/m.exec((await readText($, `${$.plugin.root}/deps/obscura.txt`)) ?? '')?.[1]
-  const obscuraHas = ((await readText($, `${data}/obscura/version`)) ?? '').trim()
-  if (lock !== undefined && lock === installedLock && obscuraWanted !== undefined && obscuraHas === obscuraWanted
-      && (await pluginPython($, data)) !== undefined) {
+  // Ready as hook.sh's ready(): the plugin's Python is there and the installed lock is this version's. Obscura is not
+  // part of it: it is optional, installed only on the person's yes. An install made before install.state existed
+  // (0.2.0) has no done line and is still ready.
+  if (lock !== undefined && lock === installedLock && (await pluginPython($, data)) !== undefined) {
     const done = /^done (\S+ \S+) (\d+)$/.exec(state)
     return done === null ? { kind: 'ready' } : { kind: 'ready', when: done[1] ?? '', seconds: Number(done[2]) }
   }

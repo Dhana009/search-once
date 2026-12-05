@@ -47,16 +47,17 @@ plugin deletes that folder. Until the install is done, the session shows one lin
 | pdfplumber 0.11.11 | turns a PDF into text twice: sentences, and tables |
 | Agent Reach 1.6.1 | reads GitHub repositories and YouTube captions |
 | yt-dlp 2026.8.19 | YouTube captions when Agent Reach is blocked (the version Agent Reach needs) |
-| Obscura v0.2.8 | a browser with no window and no logins, for a page the usual reader cannot read (one that appears only after its own code runs); its download is checked by its sha256 ([Obscura](https://github.com/h4ckf0r0day/obscura), Apache-2.0) |
+| Obscura v0.2.8 (optional) | a browser with no window and no logins, for a page the usual reader cannot read (one that appears only after its own code runs); installed only when you say yes in `/search-once:setup`, and removable there; checked by its sha256 ([Obscura](https://github.com/h4ckf0r0day/obscura), Apache-2.0, by an outside developer) |
 
 Every package and every one of their dependencies (62 in all) is fixed in `deps/requirements.lock` at an exact
 version with its sha256, and installed with `--require-hashes`: a file that does not match is refused. The install
-takes about 750 MB (Obscura about 140 MB of it). `"<python>" "<plugin>/scripts/setup.py" check` says whether everything is
+takes about 600 MB, and about 140 MB more if you add Obscura. `"<python>" "<plugin>/scripts/setup.py" check` says whether everything is
 there, and where the install log is.
 
 Claude Code gives the rest: web search, the helper, checker and writer agents (Sonnet, medium effort), and the plugin's
 hooks. It searches only free public sources: web search, arXiv, OpenAlex, Open Library, GitHub, YouTube. Most pages are
-read the usual way; Obscura opens only a page that needs a browser. A page behind a login (a post on X, a LinkedIn
+read the usual way; a page drawn by its own code needs a browser, Obscura, which `/search-once:setup` offers to
+install (only on your yes). A page behind a login (a post on X, a LinkedIn
 page) needs BrowserOS neo, your own logged-in browser for agents: off until you set Browser to it, and
 `/search-once:setup` helps you set it up. Paid services are off until you turn them on in your own settings.
 
@@ -101,4 +102,4 @@ stops if a settings value looks like a key.
 | `types/` | plugboard's hub contract, for the plugboard tab |
 | `tests/` | one test file per script, and the plugboard tab's tests |
 
-Status: 0.4.0. Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.
+Status: 0.4.1. Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.

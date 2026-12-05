@@ -5,9 +5,9 @@ description: Shows whether search-once's own tools are installed, installs them 
 
 # Setup: is search-once ready?
 
-search-once installs its own tools (uv, Python 3.12, Scrapling, pdfplumber, Agent Reach, yt-dlp, and Obscura, the
-browser for a page the usual reader cannot read) into its data folder at the first session after it is installed or
-updated. This skill shows where that stands and fixes what it can, at any time, not only the first: run it whenever
+search-once installs its own tools (uv, Python 3.12, Scrapling, pdfplumber, Agent Reach, yt-dlp) into its data folder
+at the first session after it is installed or updated. Two browsers are optional and come only on the person's yes:
+Obscura (step 4) and BrowserOS neo (step 5). This skill shows where that stands and fixes what it can, at any time, not only the first: run it whenever
 something is missing or a search-once line points here. Tell the person each result in plain words, one short line
 each; never only "restart".
 
@@ -33,7 +33,7 @@ It prints one of:
 | First word | What to tell the person | What to do next |
 |---|---|---|
 | `ready:` | ready, with the tools listed | nothing |
-| `installing:` | which step of 4 it is on and for how long; usually 1 to 3 minutes in all | wait about 30 seconds, run the report again, until it says ready or failed |
+| `installing:` | which step of 3 it is on and for how long; usually 1 to 3 minutes in all | wait about 30 seconds, run the report again, until it says ready or failed |
 | `not installed yet:` | it has not started | step 3 |
 | `failed:` | the step that failed and the log's last lines, in plain words | step 3 once; if it fails again, give them the log path it printed |
 
@@ -46,7 +46,22 @@ Run, exactly:
 It installs in the foreground (1 to 3 minutes), printing each step, then the report. Common causes when it fails: no
 internet, or a firewall blocking github.com or pypi.org (the downloads come from there); say which.
 
-## 4. The logged-in browser (BrowserOS neo)
+## 4. The optional browser for pages drawn by their own code (Obscura)
+
+Some pages appear only after the site runs its own code; the usual reader gets nothing from them, and search-once says
+so ("Obscura ... is not installed (optional)"). Obscura can read them: a browser with no window and no logins, free and
+open source (Apache-2.0), made by an outside developer (github.com/h4ckf0r0day/obscura, about 39,000 stars), about 140 MB.
+search-once installs a fixed, tested release and checks its sha256. The checksum proves the file is the tested one; it
+does not vouch for the author.
+
+- **Check:** `CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}" CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" sh "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh" obscura status`
+- **If not installed:** tell the person, in plain words, what it is and the facts above, then ask: "Do you want
+  search-once to install Obscura for pages like these? You can remove it any time." Install only on a clear yes, with
+  the same command and `obscura install` in place of `obscura status`, and tell them the line it prints.
+- **To remove it** when they ask: the same command with `obscura remove`.
+- Never install it without asking, and never ask again in the same session after a no.
+
+## 5. The logged-in browser (BrowserOS neo)
 
 Some pages show their content only to a signed-in person (a post on X, a LinkedIn page). search-once reads those
 through BrowserOS neo, a browser for agents that stays signed into the person's accounts and that Claude drives through

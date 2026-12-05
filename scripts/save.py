@@ -360,7 +360,7 @@ def save(topic: str, link: str, kind: str, name: str = "", meta: dict = None, lo
         hint = ("" if kind != "web" else "; if it needs a login, BrowserOS neo can read it (set Browser to BrowserOS neo; "
                 "/search-once:setup helps set it up)")
         missing = "" if kind != "web" or browser_page.program() or browser_page.no_build() \
-            else "; Obscura is not installed (/search-once:setup)"
+            else "; Obscura, a browser that can read pages like this, is not installed (optional: /search-once:setup)"
         return 1, f"blocked {why}{missing}{hint}"
     row["Fingerprint"] = fingerprint(target)
     if kind == "paper" and layout.is_file():

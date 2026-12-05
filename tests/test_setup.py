@@ -57,9 +57,6 @@ class SetupTest(unittest.TestCase):
         (self.data / "bin" / "uv").write_text(FAKE_UV)
         (self.data / "bin" / "uv").chmod(0o755)
         (self.data / "bin" / "uv.version").write_text(self.version + "\n")
-        # Obscura as an earlier install left it, so the install does not download it (its own test below does).
-        (self.data / "obscura").mkdir()
-        (self.data / "obscura" / "version").write_text(self.obscura + "\n")
 
     def test_a_new_install_says_the_tools_are_coming_and_no_hook_fails(self):
         # Guards: "python3: not found" at every session start and after every search on a machine with no Python.
@@ -92,7 +89,7 @@ class SetupTest(unittest.TestCase):
         self.data.mkdir(parents=True)
         (self.data / "installing").mkdir()
         (self.data / "install.state").write_text("step 2 1 Python 3.12\n")
-        self.assertRegex(self.hook("report").stdout, r"^installing: step 2 of 4, Python 3\.12, for \d+ s so far")
+        self.assertRegex(self.hook("report").stdout, r"^installing: step 2 of 3, Python 3\.12, for \d+ s so far")
         (self.data / "installing").rmdir()
         self.fake_uv() if not (self.data / "bin").exists() else None
         done = self.hook("install")
@@ -137,17 +134,29 @@ class SetupTest(unittest.TestCase):
         self.assertIn("failed", self.hook("status").stdout)
 
     @unittest.skipIf(os.name == "nt", "a stand-in uv cannot be a .exe; the real install is checked on Windows in CI")
-    def test_an_obscura_download_that_is_not_the_tested_file_is_refused(self):
-        # Guards: a changed or harmful browser release landing on a user's machine unchecked.
+    def test_obscura_is_never_installed_without_the_persons_yes(self):
+        # Guards: an outside browser program downloaded onto every machine (DJ: "if they want, they'll install it").
         self.fake_uv()
-        shutil.rmtree(self.data / "obscura")
+        (self.bin / "curl").write_text('#!/bin/sh\necho "$@" >> "$(dirname "$0")/curl-calls"\nexit 22\n')
+        (self.bin / "curl").chmod(0o755)
+        self.assertEqual(self.hook("install", path=f"{self.bin}:/usr/bin:/bin").returncode, 0)
+        self.assertFalse((self.bin / "curl-calls").exists())
+        self.assertFalse((self.data / "obscura").exists())
+        self.assertTrue(self.hook("report").stdout.startswith("ready:"))
+        self.assertIn("not installed: Obscura (optional)", self.hook("obscura", "status").stdout)
+
+    @unittest.skipIf(os.name == "nt", "a stand-in uv cannot be a .exe; the real install is checked on Windows in CI")
+    def test_an_obscura_download_that_is_not_the_tested_file_is_refused(self):
+        # Guards: a changed or harmful browser release landing on a user's machine unchecked, after their yes.
+        self.fake_uv()
+        self.hook("install")
         (self.bin / "curl").write_text('#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\necho junk > "$2"\n')
         (self.bin / "curl").chmod(0o755)
-        out = self.hook("install", path=f"{self.bin}:/usr/bin:/bin")
-        log = (self.data / "install.log").read_text()
-        self.assertIn("refused: the Obscura download is not the tested file", log)
-        self.assertIn("installing its tools failed at: Obscura", out.stdout)
+        out = self.hook("obscura", "install", path=f"{self.bin}:/usr/bin:/bin")
+        self.assertIn("refused: the Obscura download is not the tested file", out.stdout)
+        self.assertEqual(out.returncode, 1)
         self.assertFalse((self.data / "obscura" / "obscura").exists())
+        self.assertEqual(self.hook("obscura", "remove").returncode, 0)
 
     def test_the_browser_release_is_fixed_for_every_machine_kind(self):
         # Guards: a Mac, Linux or Windows machine with no checked Obscura to install.

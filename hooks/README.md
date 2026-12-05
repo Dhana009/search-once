@@ -23,7 +23,7 @@ by plugboard's `docs/PLUG_IN.md`. Without plugboard it shows nothing. With it:
 
 - search-once is listed on the hub's Home with its three switches (Depth, Daily token cap, Browser, from
   `plugin.json`'s `userConfig`), and has its own short **search-once** tab: the state in a word (Ready, Installing
-  n/4, Failed), today's tokens against the daily cap and the number of runs, the latest run, the recent topics
+  n/3, Failed), today's tokens against the daily cap and the number of runs, the latest run, the recent topics
   (`scripts/hub_view.py`).
 - When an install that this session saw running ends, one notice goes through the hub (success, or error with the
   step), so it reaches the person's phone when they are away.
