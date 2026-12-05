@@ -240,6 +240,8 @@ def main(action: str) -> int:
     one = Scheduler()
     try:
         if action == "install":
+            import login_folder  # here: only install records it
+            login_folder.record()  # the run a scheduler starts has no CLAUDE_CONFIG_DIR of its own
             print(f"installed: {one.install()}; it runs automate.py tick every {one.minutes} minutes and at login")
         elif action == "remove":
             print(f"removed: {one.remove()}")

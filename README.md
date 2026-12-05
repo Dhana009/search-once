@@ -123,4 +123,4 @@ stops if a settings value looks like a key.
 | `types/` | plugboard's hub contract, for the plugboard tab |
 | `tests/` | one test file per script, and the plugboard tab's tests |
 
-Status: 0.5.1 (automations: first version, web sources only; being piloted). Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.
+Status: 0.6.0 (automations: each source read the cheapest way that works, Apify last with its spending capped; being piloted). Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.

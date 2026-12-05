@@ -151,6 +151,8 @@ def _check_automation(text: str) -> int:
     found = automation_brief.parse(text)
     print(f"Automation brief complete: {found['name']}, {len(found['access'])} sources, "
           f"{len(found['times'])} run times.")
+    for note in automation_brief.notes(found):
+        print(f"note: {note}")
     return 0
 
 

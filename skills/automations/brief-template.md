@@ -53,11 +53,15 @@ ultra-light
 
 ## Access
 
-One row per source the run may read. Way: web (a public page), neo (a signed-in page in BrowserOS neo) or apify.
+One row per source the run may read: a site, a YouTube channel or video, an X account or search, a LinkedIn search,
+a subreddit, or a plain topic (no Link, a Query). Way: auto (the default: the cheapest way that works, free first,
+Apify last), or one pinned: web (a plain read), obscura, neo (a signed-in page in BrowserOS neo) or apify. Query: the
+search words for a search source or a topic (optional). Actor: an Apify actor to use (optional; else one is picked by
+site).
 
-| Source | Link | Way |
-|---|---|---|
-| <fill: source name> | <fill: https://…> | <fill: web, neo or apify> |
+| Source | Link | Way | Query | Actor |
+|---|---|---|---|---|
+| <fill: source name> | <fill: https://… (empty for a topic)> | auto | | |
 
 ## Report to
 

@@ -124,5 +124,58 @@ class AutomationBriefTest(unittest.TestCase):
         self.assertIn("Brief complete", check(research)[1])
 
 
+class AccessColumnsTest(unittest.TestCase):
+    """The Access table only grows: Query and Actor are optional, Way defaults to auto (design 4c)."""
+
+    def setUp(self):
+        os.environ["CLAUDE_PLUGIN_DATA"] = tempfile.mkdtemp()
+
+    def tearDown(self):
+        os.environ.pop("CLAUDE_PLUGIN_DATA", None)
+
+    def access(self, table: str) -> str:
+        start, end = EXAMPLE.index("| Source | Link | Way |"), EXAMPLE.index("## Report to")
+        return EXAMPLE[:start] + table + "\n\n" + EXAMPLE[end:]
+
+    def test_a_brief_of_three_columns_still_reads_the_same(self):
+        # Guards: every brief written before phase (b) refused or read wrongly once the new columns came (Hyrum's Law).
+        found = automation_brief.parse(EXAMPLE)
+        self.assertEqual(found["access"][0], {"source": "Hacker News", "link": "https://news.ycombinator.com/",
+                                              "way": "web", "query": "", "actor": ""})
+
+    def test_new_columns_any_order_and_way_auto_by_default(self):
+        # Guards: a source with no Way refused, or Query and Actor read from the wrong column.
+        text = self.access("| Source | Way | Link | Actor | Query |\n|---|---|---|---|---|\n"
+                           "| LinkedIn | | https://www.linkedin.com/ | harvestapi/linkedin-post-search | AI agents |\n"
+                           "| Evals | auto | | | LLM eval tools |")
+        self.assertEqual(automation_brief.problems(text), [])
+        rows = automation_brief.parse(text)["access"]
+        self.assertEqual((rows[0]["way"], rows[0]["actor"], rows[0]["query"]),
+                         ("auto", "harvestapi/linkedin-post-search", "AI agents"))
+        self.assertEqual((rows[1]["link"], rows[1]["query"]), ("", "LLM eval tools"))
+
+    def test_bad_new_columns_are_named(self):
+        # Guards: a source no route can ever read (no link, no query) or an Actor that can never run, passing.
+        cases = {"| A | | auto | | |": "or a Query", "| A | https://a.dev/ | web | | me/actor |": "only with way auto",
+                 "| A | https://a.dev/ | apify | | not an actor |": "Apify actor's name",
+                 "| A | https://a.dev/ | carrier pigeon | | |": "way must be"}
+        for line, said in cases.items():
+            with self.subTest(line=line):
+                text = self.access("| Source | Link | Way | Query | Actor |\n|---|---|---|---|---|\n" + line)
+                self.assertIn(said, " ".join(automation_brief.problems(text)))
+
+    def test_a_sign_in_site_read_auto_with_no_neo_row_gets_a_note(self):
+        # Guards: the person expecting X in every briefing when no neo row means it needs Apify or is skipped.
+        text = self.access("| Source | Link | Way |\n|---|---|---|\n| X | https://x.com/search?q=ai | auto |")
+        code, out = check(text)
+        self.assertEqual(code, 0, out)
+        self.assertIn("note: X (x.com) usually needs a sign-in", out)
+        self.assertNotIn("note:", check(EXAMPLE)[1])  # the example reads X with neo
+
+    def test_a_template_row_of_the_new_shape(self):
+        # Guards: setup copying a template whose Access header lacks the new columns, so nobody learns of them.
+        self.assertIn("| Source | Link | Way | Query | Actor |", TEMPLATE)
+
+
 if __name__ == "__main__":
     unittest.main()

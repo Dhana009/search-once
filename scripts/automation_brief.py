@@ -22,6 +22,9 @@ FIELD = re.compile(r"^\s*([A-Za-z][A-Za-z ]*?)\s*:\s*(.+?)\s*$")
 UNTIL = re.compile(r"\(until (\d{4}-\d{2}-\d{2})\)", re.I)
 PAUSED = re.compile(r"\(paused\)", re.I)
 LINK = re.compile(r"^https?://[^\s/]+")
+ACTOR = re.compile(r"^[A-Za-z0-9][\w.-]*/[\w.-]+$")
+# The Access columns, in their first order: a table without a header row of these names is read in this order.
+ACCESS_COLUMNS = ("source", "link", "way", "query", "actor")
 
 
 def _values() -> dict:
@@ -52,6 +55,25 @@ def _fields(part: str) -> dict:
         if match:
             found[match.group(1).strip().lower()] = match.group(2)
     return found
+
+
+def access_rows(part: str) -> list:
+    """The Access table as rows {source, link, way, query, actor}, by the header's column names (any order; Query and
+    Actor are optional, Way defaults to auto). A header that names none of them is read in ACCESS_COLUMNS order."""
+    header = None
+    for line in part.splitlines():
+        if line.strip().startswith("|"):
+            header = [cell.strip().lower() for cell in line.strip().strip("|").split("|")]
+            break
+    if not header or not set(header) & set(ACCESS_COLUMNS):
+        header = list(ACCESS_COLUMNS)
+    rows = []
+    for cells in brief_gate.table_rows(part):
+        found = dict(zip(header, cells))
+        row = {column: found.get(column, "").strip() for column in ACCESS_COLUMNS}
+        row["way"] = row["way"].lower() or "auto"
+        rows.append(row)
+    return rows
 
 
 def _int(text, default=None):
@@ -99,10 +121,7 @@ def parse(text: str, day: datetime.date = None) -> dict:
             days = [d.strip().lower()[:3] for d in re.split(r"[,\s]+", match.group(3) or "") if d.strip()]
             times.append({"hour": int(match.group(1)), "minute": int(match.group(2)), "days": days})
     topic = found.get("Topic", "").strip()
-    access = []
-    for row in brief_gate.table_rows(found.get("Access", "")):
-        row = row + [""] * (3 - len(row))
-        access.append({"source": row[0], "link": row[1], "way": row[2].strip().lower()})
+    access = access_rows(found.get("Access", ""))
     return {
         "name": name.group(1).strip() if name else "",
         "words": found.get("Your words", ""),
@@ -178,21 +197,47 @@ def problems(text: str) -> list:
     if not brief["access"]:
         missing.append("Access: needs a table row per source")
     for row in brief["access"]:
-        if not LINK.match(row["link"]):
-            missing.append(f"Access: {row['source'] or 'a row'} needs a link starting https://")
+        who = row["source"] or "a row"
+        if row["link"] and not LINK.match(row["link"]):
+            missing.append(f"Access: {who} needs a link starting https://")
+        if not row["link"] and not row["query"]:
+            missing.append(f"Access: {who} needs a link starting https://, or a Query for a topic to search")
         if row["way"] not in auto["ways"]:
-            missing.append(f"Access: {row['source'] or 'a row'}: way must be {', '.join(auto['ways'])}")
+            missing.append(f"Access: {who}: way must be {', '.join(auto['ways'])}")
+        if row["actor"] and not ACTOR.match(row["actor"]):
+            missing.append(f"Access: {who}: Actor must be an Apify actor's name, such as apidojo/tweet-scraper")
+        if row["actor"] and row["way"] not in ("auto", "apify"):
+            missing.append(f"Access: {who}: an Actor is used only with way auto or apify")
     if "hub" not in brief["report_to"].lower():
         missing.append('Report to: "hub notice" (the only way this version reports)')
     return missing
 
 
-def domains(brief: dict, way: str = "web") -> list:
-    """The host names of the Access rows read this way, each once, in order: the only pages a run may fetch."""
+def _host(link: str) -> str:
+    match = LINK.match(link or "")
+    return match.group(0).split("://", 1)[1].lower() if match else ""
+
+
+def domains(brief: dict, ways: tuple = ("web", "auto")) -> list:
+    """The host names of the Access rows read these ways, each once, in order: the only pages a run may fetch."""
     hosts = []
     for row in brief["access"]:
-        match = LINK.match(row["link"])
-        host = match.group(0).split("://", 1)[1].lower() if match else ""
-        if row["way"] == way and host and host not in hosts:
+        host = _host(row["link"])
+        if row["way"] in ways and host and host not in hosts:
             hosts.append(host)
     return hosts
+
+
+def notes(brief: dict) -> list:
+    """What the person should know about a complete brief, not problems: a source read auto on a site that shows its
+    content only to a signed-in person (automations.login_hosts), when no Access row uses neo."""
+    if any(row["way"] == "neo" for row in brief["access"]):
+        return []
+    known = settings.load()["automations"]["login_hosts"]
+    found = []
+    for row in brief["access"]:
+        host = _host(row["link"]).removeprefix("www.").removeprefix("m.")
+        if row["way"] == "auto" and any(host == h or host.endswith("." + h) for h in known):
+            found.append(f"{row['source']} ({host}) usually needs a sign-in, and no source here uses neo: it will be "
+                         f"read with Apify if the key and budget allow, else skipped and named in the briefing")
+    return found

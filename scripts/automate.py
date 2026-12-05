@@ -5,7 +5,8 @@ Commands ("<python>" "<plugin>/scripts/automate.py" ...):
                         adding a changed brief again replaces it and switches it off: a new trial and yes are
                         needed; the same brief again changes nothing)
   list                  each automation: on or off, next run, last run and its result
-  check <name>          reaches each web source in Access once; names what this version cannot read yet
+  check <name>          reaches each source in Access once by its route (route.py; Apify: key and budget only, no paid
+                        run); names each source no route can read, and why
   run <name> [--trial]  runs it once now; a trial's briefing is shown to the person before "on"
   on <name> | off <name> switches it on (only after a trial) or off
   remove <name> [--briefings]  deletes the automation's folder; its briefings stay in the research folder unless
@@ -29,20 +30,19 @@ import shutil
 import sys
 import time
 import traceback
-import urllib.error
-import urllib.request
 
 import automation_brief
 import automation_run
 import due
+import login_folder
 import notice
+import route
 import runlog
 import settings
 import store
 
 LOCK = "tick.lock"
 TICK_LOG = "tick.log"
-USER_AGENT = "search-once automation check"
 
 
 def _exists(name: str) -> bool:
@@ -79,6 +79,7 @@ def add(path: str) -> int:
         # A timer starts runs from no particular folder: keep the research folder as it is now, absolute.
         store.update(name, on=state.get("on", False), research_root=runlog.base().resolve().as_posix(),
                      added=datetime.datetime.now().isoformat(timespec="seconds"))
+    login_folder.record()  # a scheduler gives no CLAUDE_CONFIG_DIR: runs it starts use this one
     print(f"{'updated' if known else 'added'} {name}: {'on' if state.get('on') else 'off'}"
           f"{' (the brief changed: a new trial and your yes are needed)' if changed else ''}; next: automate.py check "
           f"{name}, then run {name} --trial")
@@ -114,25 +115,23 @@ def list_all(now: datetime.datetime) -> int:
 
 
 def check(name: str) -> int:
-    """Reaches each web source once; exit 1 when one could not be reached."""
+    """Reaches each source once by its route; exit 1 when one could not be read or Claude Code is missing."""
     brief = automation_brief.parse(store.brief_path(name).read_text(encoding="utf-8"))
-    ways = settings.load()["automations"]["ways_now"]
     failed = 0
-    for row in brief["access"]:
-        if row["way"] not in ways:
-            print(f"later: {row['source']} needs {row['way']} (not in this version; runs skip it and say so)")
-            continue
-        request = urllib.request.Request(row["link"], headers={"User-Agent": USER_AGENT})
-        try:
-            with urllib.request.urlopen(request, timeout=20) as answer:  # noqa: S310 - links from the approved brief
-                print(f"reached: {row['source']} (HTTP {answer.status})")
-        except urllib.error.HTTPError as error:
+    for one in route.check_all(name, brief):
+        source = one["row"]["source"]
+        if one["route"] == "search":
+            print(f"search: {source} (a topic; the run searches it: {one['row']['query']})")
+        elif one["route"] == "apify":
+            print(f"ready: {source} by Apify (key found, budget left; the trial runs it, at most "
+                  f"${settings.load()['apify']['run_cap_usd']:g})")
+        elif one["route"] == route.NEO:
+            print(f"neo: {source} (read in BrowserOS neo by the run)")
+        elif one["route"]:
+            print(f"reached: {source} by {one['route']}")
+        else:
             failed += 1
-            print(f"not reached: {row['source']} (HTTP {error.code}; the site may refuse scripts but allow the run's "
-                  f"own fetch: the trial shows it)")
-        except (urllib.error.URLError, OSError, ValueError) as error:
-            failed += 1
-            print(f"not reached: {row['source']} ({getattr(error, 'reason', error)})")
+            print(f"not reached: {source} ({one['why']}; runs skip it and the briefing says so)")
     if shutil.which(settings.load()["timer"]["claude_command"]) is None:
         failed += 1
         print("missing: Claude Code (claude) is not on this computer's PATH; runs cannot start")

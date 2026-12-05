@@ -20,6 +20,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 import automate  # noqa: E402
 import automation_run  # noqa: E402
 import notice  # noqa: E402
+import route  # noqa: E402
 import settings  # noqa: E402
 import store  # noqa: E402
 
@@ -58,6 +59,17 @@ class AutomateTest(unittest.TestCase):
         patcher = unittest.mock.patch.object(automation_run.subprocess, "run", side_effect=self.fake_claude)
         patcher.start()
         self.addCleanup(patcher.stop)
+        real_step = route.try_step
+
+        def fake_step(step, row, target, *rest):
+            """A plain read that works for every web page, with no network; the other steps as they are."""
+            if step == "web":
+                target.write_text(f"# {row['source']}\n\nthe page's text\n", encoding="utf-8")
+                return ""
+            return real_step(step, row, target, *rest)
+        stepper = unittest.mock.patch.object(route, "try_step", side_effect=fake_step)
+        stepper.start()
+        self.addCleanup(stepper.stop)
 
     def tearDown(self):
         for name in ("CLAUDE_PLUGIN_DATA", "CLAUDE_CONFIG_DIR", settings.USER_ENV):
@@ -139,7 +151,7 @@ class AutomateTest(unittest.TestCase):
         self.assertEqual(briefing.parent.resolve(), (self.here / "research" / "ai-briefing" / "quick").resolve())
         self.assertIn("- Weak thing (https://w.dev)", text)  # Also seen keeps all found
         self.assertIn("Tokens: 1500 of 300000", text)
-        self.assertIn("X (neo: a later version)", text)
+        self.assertIn("X (no way could read it: neo: a later version)", text)
         readme = (self.here / "research" / "ai-briefing" / "README.md").read_text(encoding="utf-8")
         self.assertIn(f"(quick/{briefing.name})", readme)
 
@@ -218,6 +230,70 @@ class AutomateTest(unittest.TestCase):
         self.assertIn("1 briefings stay", out)
         self.assertEqual(store.names(), [])
         self.assertEqual(len(list((self.here / "research" / "ai-briefing" / "quick").glob("*.md"))), 1)
+
+
+    # The login folder: a run a scheduler starts uses the person's login, and a run with no login says so.
+
+    def test_the_login_folder_recorded_at_add_reaches_the_run(self):
+        # Guards: every scheduled run "Not logged in" because launchd, Task Scheduler or systemd give no
+        # CLAUDE_CONFIG_DIR (the old AI digest died of this).
+        os.environ["CLAUDE_CONFIG_DIR"] = str(self.here / "claude")
+        self.added()
+        os.environ.pop("CLAUDE_CONFIG_DIR")  # what a scheduler gives
+        seen = []
+        real = self.fake_claude
+
+        def claude(command, **options):
+            seen.append((options.get("env") or {}).get("CLAUDE_CONFIG_DIR"))
+            os.environ["CLAUDE_CONFIG_DIR"] = seen[-1] or ""  # the stand-in writes its record where claude would
+            try:
+                return real(command, **options)
+            finally:
+                os.environ.pop("CLAUDE_CONFIG_DIR", None)
+        automation_run.subprocess.run.side_effect = claude
+        code, out = say(automation_run.start, "ai-briefing", True, "person")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(seen, [str(self.here / "claude")])
+        self.assertIn("Tokens: 1500 of", pathlib.Path(store.state("ai-briefing")["last_briefing"]).read_text(
+            encoding="utf-8"))  # the record was found in that folder too
+
+    def test_not_logged_in_ends_stopped_with_what_to_do(self):
+        # Guards: a run with no login failing silently, or a notice showing the person's whole folder path.
+        os.environ["CLAUDE_CONFIG_DIR"] = str(self.here / "profiles" / "p1" / "home")
+        self.added()
+
+        def logged_out(command, stdout=None, **_):
+            stdout.write("Not logged in · Please run /login\n")
+            return subprocess.CompletedProcess(command, 1)
+        automation_run.subprocess.run.side_effect = logged_out
+        code, out = say(automation_run.start, "ai-briefing")
+        self.assertEqual(code, 1)
+        state = store.state("ai-briefing")
+        self.assertIn("login: run /login in the config folder p1/home", state["last_result"])
+        sent = notice.take()
+        self.assertEqual(sent[0]["topic"], notice.FAILED)
+        self.assertIn("p1/home", sent[0]["body"])
+        self.assertNotIn(str(self.here), sent[0]["body"])
+        log = automation_run.run_folder("ai-briefing", state["last_run_id"]) / "run-log.md"
+        self.assertIn("stopped · login:", log.read_text(encoding="utf-8"))
+        os.environ.pop("CLAUDE_CONFIG_DIR")
+
+    def test_a_research_run_with_no_login_says_so(self):
+        # Guards: run.py (a timer's research run) reporting a logged-out run as some other failure.
+        import run as research_run  # noqa: PLC0415
+        brief = self.here / "research-brief.md"
+        brief.write_text("x", encoding="utf-8")
+
+        def logged_out(command, stdout=None, **_):
+            stdout.write("Not logged in\n")
+            return subprocess.CompletedProcess(command, 1)
+        with unittest.mock.patch.object(research_run.brief_gate, "problems", return_value=[]), \
+                unittest.mock.patch.object(research_run, "lacks_tools", return_value=False), \
+                unittest.mock.patch.object(research_run.subprocess, "run", side_effect=logged_out), \
+                unittest.mock.patch.object(research_run.runlog, "refuse") as refused:
+            code = say(research_run.start, "t", "r", str(brief))[0]
+        self.assertEqual(code, 3)
+        self.assertIn("login: run /login", refused.call_args[0][2])
 
 
 if __name__ == "__main__":

@@ -21,6 +21,7 @@ import subprocess
 import sys
 
 import brief as brief_gate
+import login_folder
 import runlog
 import settings
 
@@ -109,11 +110,14 @@ def start(topic: str, report: str, brief_path: str, by: str = "timer") -> int:
     with out.open("w", encoding="utf-8") as log:
         try:
             done = subprocess.run(command(topic, report, str(path), by), stdout=log, stderr=subprocess.STDOUT,
-                                  timeout=values["timer"]["timeout_minutes"] * 60)
+                                  timeout=values["timer"]["timeout_minutes"] * 60, env=login_folder.run_env())
         except subprocess.TimeoutExpired:
             log.write("\nstopped: the run passed timer.timeout_minutes\n")
             return 124
     print(out)
+    if login_folder.not_logged_in(out.read_text(encoding="utf-8", errors="replace")):
+        runlog.refuse(by, brief_path, f"login: run /login in the config folder {login_folder.short()}")
+        return 3
     if done.returncode != 0:
         return done.returncode
     return outcome(topic, report, by, brief_path, started)

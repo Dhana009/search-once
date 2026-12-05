@@ -236,8 +236,57 @@
     "_about": "PDFs are read with pdfplumber (scripts/pdf_text.py); x_tolerance is the gap in points that counts as a space (1 keeps words apart; tested 2026-12-05).",
     "x_tolerance": 1
   },
+  "apify": {
+    "_about": "Apify, the last way to read a source (design automations.md, 4c; scripts/apify.py). key_file: the person's key alone on one line, the same path under the home folder on every system; never in plugin options, home.json or this file. run_cap_usd: each run's maxTotalChargeUsd. monthly_cap_usd: no run starts when this month's spend (Apify's /v2/users/me/limits) plus run_cap_usd would pass it (a guess: a margin under the free monthly credit). wait_seconds: how long a run is waited for before it is aborted and its items so far kept. max_items: items asked of one run (a guess). item_chars: how much of each item the run reads. usage_tries: how many times (3 s apart) a finished run's cost is read again while Apify still shows 0 (it writes the cost a few seconds late). actors_by_site: the actor a source uses when its Actor column is empty, by its site (host and path start, without www.); inputs: each actor's input, with {query} (the Query column, else the source's name), {link} and {limit}. The four actors and inputs worked on 2026-12-06.",
+    "key_file": "~/.config/search-once/apify-key.txt",
+    "api": "https://api.apify.com/v2",
+    "run_cap_usd": 0.1,
+    "monthly_cap_usd": 4,
+    "wait_seconds": 120,
+    "max_items": 20,
+    "item_chars": 1500,
+    "usage_tries": 5,
+    "spend_file": "apify-spend.jsonl",
+    "actors_by_site": {
+      "linkedin.com": "harvestapi/linkedin-post-search",
+      "x.com": "apidojo/tweet-scraper",
+      "twitter.com": "apidojo/tweet-scraper",
+      "youtube.com/watch": "pintostudio/youtube-transcript-scraper",
+      "youtube.com/shorts": "pintostudio/youtube-transcript-scraper",
+      "youtu.be": "pintostudio/youtube-transcript-scraper",
+      "reddit.com": "trudax/reddit-scraper-lite"
+    },
+    "inputs": {
+      "harvestapi/linkedin-post-search": {
+        "searchQueries": [
+          "{query}"
+        ],
+        "maxPosts": "{limit}"
+      },
+      "apidojo/tweet-scraper": {
+        "searchTerms": [
+          "{query}"
+        ],
+        "maxItems": "{limit}",
+        "sort": "Latest"
+      },
+      "pintostudio/youtube-transcript-scraper": {
+        "videoUrl": "{link}"
+      },
+      "trudax/reddit-scraper-lite": {
+        "startUrls": [
+          {
+            "url": "{link}"
+          }
+        ],
+        "maxItems": "{limit}",
+        "maxPostCount": "{limit}",
+        "maxComments": 0
+      }
+    }
+  },
   "automations": {
-    "_about": "Automations (design automations.md): agents on a schedule that look for information and write a personal briefing. folder: where each automation lives (relative to the person's home folder; never the plugin's data folder, which uninstalling deletes). The brief's template and its version line; optional_parts may be left out. ways: how a source in Access is read; ways_now: the ones this version runs (neo and apify come in a later phase; a source with another way is skipped and the briefing says so). Ranking (design 4b): each criterion scores 0 to criterion_max; half_life_hours halves an item's score by age; mmr_weight favours relevance over variety; minimum_score and most_per_category are a brief's defaults (guesses, set in the pilot). tick_minutes: how often the system's scheduler runs tick. usd_per_million: the run's dollar stop from its token ceiling, as timer.max_budget_usd. Every number here is a guess until the pilot.",
+    "_about": "Automations (design automations.md): agents on a schedule that look for information and write a personal briefing. folder: where each automation lives (relative to the person's home folder; never the plugin's data folder, which uninstalling deletes). The brief's template and its version line; optional_parts may be left out. ways: how a source in Access is read (auto: the cheapest that works, design 4c; or one pinned); ways_now: the ones this version runs (a source pinned to another is skipped and the briefing says so). route_retry_days: how often a source remembered on a costlier step tries the cheaper ones again (routes.json). login_hosts: sites known to show their content only to a signed-in person; the brief check says so when one is read auto with no neo row (it will need Apify or be skipped). Ranking (design 4b): each criterion scores 0 to criterion_max; half_life_hours halves an item's score by age; mmr_weight favours relevance over variety; minimum_score and most_per_category are a brief's defaults (guesses, set in the pilot). tick_minutes: how often the system's scheduler runs tick. usd_per_million: the run's dollar stop from its token ceiling, as timer.max_budget_usd. Every number here is a guess until the pilot.",
     "folder": "search-once/automations",
     "template": "skills/automations/brief-template.md",
     "version_line": "automation v1",
@@ -245,12 +294,25 @@
       "Topic"
     ],
     "ways": [
+      "auto",
       "web",
+      "obscura",
       "neo",
       "apify"
     ],
     "ways_now": [
-      "web"
+      "auto",
+      "web",
+      "obscura",
+      "apify"
+    ],
+    "route_retry_days": 7,
+    "login_hosts": [
+      "x.com",
+      "twitter.com",
+      "linkedin.com",
+      "facebook.com",
+      "instagram.com"
     ],
     "criterion_max": 2,
     "half_life_hours": 48,

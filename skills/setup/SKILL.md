@@ -83,3 +83,16 @@ its MCP tools (named `mcp__browseros-neo__…`). It is optional: everything else
      plugboard's Home or in `/config`.
   (BrowserOS docs, read 2026-12-05: docs.browseros.com/neo/how-it-works and /neo/mcp.)
 - Never type a password or a key for the person; they sign in themselves in BrowserOS.
+
+## 6. Apify, for sources no free reader reaches (optional)
+
+An automation reads LinkedIn, X searches or Reddit at volume through Apify only when no free way works. Apify is a
+paid service with a free monthly allowance; search-once caps each run at $0.10 and the month at $4 (settings
+`apify.run_cap_usd`, `apify.monthly_cap_usd`) and logs every run's real cost in `apify-spend.jsonl` in the
+automations folder.
+
+- **Check:** `"<python>" "${CLAUDE_PLUGIN_ROOT}/scripts/apify.py" status` (never prints the key).
+- **If the key is missing** and the person wants Apify: they make an account at apify.com, copy their API token
+  (Settings, API and integrations), and put it alone on one line in `~/.config/search-once/apify-key.txt` (the same
+  path under their home folder on Windows). They write the file themselves; never ask them to paste the key into the
+  chat, and never put it in plugin options, home.json or a settings file. On Mac and Linux: `chmod 600` it.

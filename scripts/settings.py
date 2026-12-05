@@ -36,7 +36,7 @@ HOME_SWITCHES = {
     "browser": ("browser", lambda shown: "neo" if "neo" in str(shown).lower() else "obscura"),
 }
 # Shapes of real keys: long runs of letters and digits after a known prefix.
-KEY_SHAPE = re.compile(r"^(sk-|xai-|ghp_|gho_|AKIA|AIza)[A-Za-z0-9_\-]{16,}$")
+KEY_SHAPE = re.compile(r"^(sk-|xai-|ghp_|gho_|AKIA|AIza|apify_api_)[A-Za-z0-9_\-]{16,}$")
 
 
 def user_file() -> pathlib.Path:

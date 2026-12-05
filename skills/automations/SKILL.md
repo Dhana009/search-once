@@ -18,12 +18,19 @@ Every command: `"<python>" "<plugin>/scripts/automate.py" <command>` (`<python>`
 1. **Talk.** Copy `<plugin>/skills/automations/brief-template.md` to a file in the research folder and fill it from
    the person's words; ask only for what is missing, one thing at a time. Show the default Worth it criteria and
    let them keep, reweight or replace them. `brief-example-ai-briefing.md` is a finished one. Access lists every
-   source with its link and way: `web` today; `neo` and `apify` (signed-in sites) come in a later version and
-   are skipped, so say so.
+   source the person names (a site, a YouTube video, an X or LinkedIn search, a subreddit, or a plain topic with a
+   Query and no Link). Leave Way as `auto`: the plugin reads each the cheapest way that works (a plain read, then
+   Obscura if installed, then Apify with the person's key; BrowserOS neo comes in a later version) and remembers
+   it. Pin a Way only when the person asks (for example LinkedIn only through Apify). Apify costs the person's own
+   credit after its free monthly allowance (each run at most $0.10, the month at most $4 by default): say so before
+   a source will need it. The key is one line in `~/.config/search-once/apify-key.txt`, which the person fills in
+   themselves; never ask for it in the chat. `apify.py status` says whether it is there and the month's spend.
 2. **Check the brief:** `"<python>" "<plugin>/scripts/brief.py" check <brief.md>` until it says complete, then
    `automate.py add <brief.md>`. It keeps the brief in the automations folder, off.
-3. **Check access:** `automate.py check <name>`. For each source not reached, say why in plain words and what the
-   person can do; install nothing without their yes.
+3. **Check access:** `automate.py check <name>`. It reaches each source once by its way and says which (an Apify
+   source is only checked for its key and budget: nothing is spent before the trial). For each source not reached,
+   say why in plain words and what the person can do; install nothing without their yes. A `note:` from
+   `brief.py check` (a site that needs a sign-in, read with no neo row) goes to the person too.
 4. **Trial:** `automate.py run <name> --trial` (a few minutes; it runs on its own). Show the person the briefing
    it prints. A trial sends no notice.
 5. **On, only on their yes:** `automate.py on <name>`. Then the scheduler entry, once per computer, also only on
