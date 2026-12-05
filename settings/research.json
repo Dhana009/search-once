@@ -24,6 +24,10 @@
   "default_depth": "medium",
   "tokens_per_source": 65000,
   "daily_cap_tokens": 6000000,
+  "token_count": {
+    "_about": "How runlog.py counts a run's tokens from Claude Code's records of the session (the coordinator and every worker): input, cache writes and output in full, cache reads times cache_read_weight, since a cache read costs a tenth of fresh input on Anthropic's price list.",
+    "cache_read_weight": 0.1
+  },
   "models": {
     "helper": {
       "model": "sonnet",
@@ -164,7 +168,7 @@
     ],
     "timeout_minutes": 180,
     "max_budget_usd": {
-      "_about": "A hard stop for a run with nobody watching: Claude Code's --max-budget-usd, which counts everything the run spends, the coordinator included (the token ceilings count only the workers). Set from each depth's token_ceiling at about $3 per million tokens: Claude Sonnet 5.5 is $2 per million input and $10 per million output (Anthropic's model table, cached 2026-11-03), so this allows some output. A guess to settle with measured runs.",
+      "_about": "A hard stop for a run with nobody watching: Claude Code's --max-budget-usd, which counts everything the run spends, the coordinator included (the token ceilings count the coordinator and every worker, from the session's records). Set from each depth's token_ceiling at about $3 per million tokens: Claude Sonnet 5.5 is $2 per million input and $10 per million output (Anthropic's model table, cached 2026-11-03), so this allows some output. A guess to settle with measured runs.",
       "light": 3,
       "medium": 7.5,
       "deep": 15

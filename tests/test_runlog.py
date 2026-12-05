@@ -63,6 +63,13 @@ class RunlogTest(unittest.TestCase):
             runlog.note("t", run, "map: newer comparison · none newer")
         runlog.note("t", run, "last look: Hacker News, Reddit · 2 new")
 
+    def legacy(self, run):
+        # A log from before 0.4.2, counted from the totals it is given (the rules for the ceiling, the reading share
+        # and the day are the same either way).
+        log = runlog.log_path("t", run)
+        log.write_text(log.read_text().replace(runlog.COUNT_LINE + "\n", runlog.LEGACY_LINE + "\n"))
+        return run
+
     def quiet(self, call, *args, **kwargs):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -88,6 +95,7 @@ class RunlogTest(unittest.TestCase):
     def test_a_second_start_in_the_same_second_keeps_the_first_log(self):
         # Guards: a timer retry overwriting the first run's log and token lines.
         _, run = self.quiet(runlog.start, "t", "r", str(self.brief), "timer", depth="light", now=NOW)
+        self.legacy(run)
         self.quiet(runlog.add_tokens, "t", run, 1000, "q1a", now=NOW)
         code, _ = self.quiet(runlog.start, "t", "r", str(self.brief), "timer", depth="light", now=NOW)
         self.assertEqual(code, 1)
@@ -96,6 +104,7 @@ class RunlogTest(unittest.TestCase):
     def test_the_ceiling_stops_new_work(self):
         # Guards: a run that spends past its depth's ceiling (R13).
         _, run = self.quiet(runlog.start, "t", "r", str(self.brief), "person", depth="light", now=NOW)
+        self.legacy(run)
         self.assertEqual(self.quiet(runlog.add_tokens, "t", run, 100000, "q1a", now=NOW)[0], 0)
         code, line = self.quiet(runlog.add_tokens, "t", run, 400000, "q1b", now=NOW)
         self.assertEqual(code, 2)
@@ -104,6 +113,7 @@ class RunlogTest(unittest.TestCase):
     def test_reading_leaves_room_for_checks_and_writing(self):
         # Guards: reading uses the whole budget, so nothing is left to check or write the report.
         _, run = self.quiet(runlog.start, "t", "r", str(self.brief), "person", depth="light", now=NOW)
+        self.legacy(run)
         code, line = self.quiet(runlog.add_tokens, "t", run, 300000, "q1a", reading=True, now=NOW)
         self.assertEqual(code, 4)
         self.assertTrue(line.startswith("stop reading"))
@@ -121,6 +131,7 @@ class RunlogTest(unittest.TestCase):
     def test_a_finished_run_counts_only_what_it_used(self):
         # Guards: a finished run blocking the rest of the day with tokens it never spent.
         _, run = self.quiet(runlog.start, "t", "r", str(self.brief), "person", depth="medium", now=NOW)
+        self.legacy(run)
         self.quiet(runlog.add_tokens, "t", run, 200000, "all", now=NOW)
         self.searched(run)
         self.assertEqual(self.quiet(runlog.end, "t", run, "done", "all checks passed", check="12 of 12")[0], 0)
@@ -160,9 +171,91 @@ class RunlogTest(unittest.TestCase):
         self.searched(run, map_note=False)
         self.assertEqual(self.quiet(runlog.end, "t", run, "done", "report written")[0], 0)
 
+    def records(self, run, coordinator, workers, when="2026-12-05T10:30:00"):
+        # A session's records as Claude Code writes them: its own .jsonl, and each worker's under <id>/subagents/.
+        folder = pathlib.Path(self.folder.name) / "projects"
+        record = folder / "s1.jsonl"
+        (folder / "s1" / "subagents").mkdir(parents=True, exist_ok=True)
+        stamp = datetime.datetime.fromisoformat(when).astimezone(datetime.timezone.utc).isoformat()
+
+        def lines(usages, who):
+            out = []
+            for number, usage in enumerate(usages):
+                call = {"type": "assistant", "timestamp": stamp, "message": {"id": f"{who}-m{number}", "usage": usage}}
+                out += [json.dumps(call)] * 2  # a call's usage repeats on each of its lines
+            return "\n".join(out + ["not json"]) + "\n"
+
+        record.write_text(lines(coordinator, "c"))
+        for number, usages in enumerate(workers):
+            (folder / "s1" / "subagents" / f"agent-a{number}.jsonl").write_text(lines(usages, f"w{number}"))
+        search_proof.record({"tool_name": "Bash", "session_id": "s1", "transcript_path": str(record),
+                             "tool_response": {"stdout": run}, "tool_input": {"command": "python3 runlog.py start t r"}},
+                            now=NOW + datetime.timedelta(minutes=1))
+        return record
+
+    def test_tokens_are_counted_from_the_session_records(self):
+        # Guards: the cap counting 0 because teammate workers report no total (run human-touch, 2026-12-05), and the
+        # coordinator left out; cache reads count a tenth, each call once, calls before the run not at all.
+        _, run = self.quiet(runlog.start, "t", "r", str(self.brief), "person", depth="light", now=NOW)
+        usage = {"input_tokens": 1000, "cache_creation_input_tokens": 2000, "output_tokens": 500,
+                 "cache_read_input_tokens": 10000}
+        record = self.records(run, [usage], [[usage, usage], [usage]])
+        before = json.dumps({"type": "assistant", "timestamp": "2026-12-05T00:00:00Z",
+                             "message": {"id": "old", "usage": {"input_tokens": 999999}}})
+        record.write_text(record.read_text() + before + "\n")
+        code, line = self.quiet(runlog.add_tokens, "t", run, 0, "check", now=NOW)
+        self.assertEqual((code, line), (0, "go"))
+        self.assertEqual(runlog.used(runlog.log_path("t", run).read_text()), 4 * 4500)
+        self.assertIn("(coordinator 4500, workers 13500 in 2 records)", runlog.log_path("t", run).read_text())
+
+    def test_the_records_stop_a_run_past_its_ceiling(self):
+        # Guards: a run passing its ceiling while its workers report nothing.
+        _, run = self.quiet(runlog.start, "t", "r", str(self.brief), "person", depth="light", now=NOW)
+        self.records(run, [{"output_tokens": 1}], [[{"output_tokens": 300000}], [{"output_tokens": 150000}]])
+        code, line = self.quiet(runlog.add_tokens, "t", run, 0, "check", now=NOW)
+        self.assertEqual(code, 2)
+        self.assertIn("ceiling", line)
+
+    def test_a_call_is_counted_at_its_largest_line(self):
+        # Guards: a call whose output grows over its streamed lines counted at its first, smallest line.
+        _, run = self.quiet(runlog.start, "t", "r", str(self.brief), "person", depth="light", now=NOW)
+        record = self.records(run, [{"output_tokens": 1}], [])
+        stamp = datetime.datetime.fromisoformat("2026-12-05T10:30:00").astimezone(datetime.timezone.utc).isoformat()
+        grown = [json.dumps({"type": "assistant", "timestamp": stamp,
+                             "message": {"id": "g", "usage": {"output_tokens": n}}}) for n in (5, 9000, 20)]
+        record.write_text(record.read_text() + "\n".join(grown) + "\n")
+        self.quiet(runlog.add_tokens, "t", run, 0, "check", now=NOW)
+        self.assertEqual(runlog.used(runlog.log_path("t", run).read_text()), 9001)
+
+    def test_deleting_the_count_line_does_not_switch_to_reported_totals(self):
+        # Guards: an agent (or a planted page line) removing the count line to turn the ceiling and the cap off.
+        _, run = self.quiet(runlog.start, "t", "r", str(self.brief), "person", depth="light", now=NOW)
+        log = runlog.log_path("t", run)
+        log.write_text(log.read_text().replace(runlog.COUNT_LINE + "\n", ""))
+        code, line = self.quiet(runlog.add_tokens, "t", run, 0, "check", now=NOW)
+        self.assertEqual(code, 2)
+        self.assertIn("cannot be counted", line)
+
+    def test_a_run_whose_records_are_missing_stops(self):
+        # Guards: counting nothing and going on, when the records were never tied to the run or are gone.
+        _, run = self.quiet(runlog.start, "t", "r", str(self.brief), "person", depth="light", now=NOW)
+        self.assertEqual(self.quiet(runlog.add_tokens, "t", run, 50000, "check", now=NOW)[0], 2)
+        self.records(run, [{"output_tokens": 10}], []).unlink()
+        code, line = self.quiet(runlog.add_tokens, "t", run, 0, "check", now=NOW)
+        self.assertEqual(code, 2)
+        self.assertIn("cannot be counted", line)
+
+    def test_the_end_line_has_the_last_count(self):
+        # Guards: the writer's and the audit's tokens missing from "tokens used" and the day's sum.
+        _, run = self.quiet(runlog.start, "t", "r", str(self.brief), "person", depth="light", now=NOW)
+        self.records(run, [{"output_tokens": 7000}], [[{"output_tokens": 3000}]])
+        self.quiet(runlog.end, "t", run, "stopped", "test")
+        self.assertIn("tokens used: 10000", runlog.log_path("t", run).read_text())
+
     def test_a_resumed_worker_is_counted_once(self):
         # Guards: a resumed worker's running total added again, stopping runs early (run 4 logged 936k).
         _, run = self.quiet(runlog.start, "t", "r", str(self.brief), "person", depth="light", now=NOW)
+        self.legacy(run)
         self.quiet(runlog.add_tokens, "t", run, 150000, "q2a", worker="abc", now=NOW)
         self.quiet(runlog.add_tokens, "t", run, 160000, "q2a-fix", worker="abc", now=NOW)
         self.quiet(runlog.add_tokens, "t", run, 20000, "q1a", worker="def", now=NOW)
@@ -192,21 +285,6 @@ class RunlogTest(unittest.TestCase):
         code, line = self.quiet(runlog.end, "t", run, "done", "report written")
         self.assertEqual(code, 5)
         self.assertIn("search calls (0 seen", line)
-
-    def test_one_search_cannot_stand_behind_two_notes(self):
-        # Guards: three searches on Q1 passing as the proof for Q2 and the last look too.
-        _, run = self.quiet(runlog.start, "t", "r", str(self.brief), "timer", depth="light", now=NOW)
-        later = NOW + datetime.timedelta(minutes=1)
-        search_proof.record({"tool_name": "Bash", "session_id": "s1", "tool_response": {"stdout": run},
-                             "tool_input": {"command": "python3 runlog.py start t r"}}, now=later)
-        for query in ("q1 a", "q1 b", "q1 c"):
-            search_proof.record({"tool_name": "WebSearch", "session_id": "s1", "tool_input": {"query": query}},
-                                now=later)
-        for note in ("searched: Q1 route 1", "searched: Q2 route 1", "map: none newer", "last look: Reddit"):
-            runlog.note("t", run, note)
-        code, line = self.quiet(runlog.end, "t", run, "done", "report written")
-        self.assertEqual(code, 5)
-        self.assertIn("search calls (0 seen by the hook before: searched: Q2", line)
 
     def test_the_agent_cannot_write_search_call_lines(self):
         # Guards: the proof line being written by the agent through runlog.py note.

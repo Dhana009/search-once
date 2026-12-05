@@ -104,6 +104,16 @@ class SaveTest(unittest.TestCase):
         self.assertIn(save.fingerprint(folder / "p1.layout.txt"), row)
         self.assertIn("creativecommons.org/licenses/by/4.0", row)
 
+    def test_an_arxiv_abstract_link_fetches_its_pdf(self):
+        # Guards: every arXiv /abs/ link failing as a paper, since the abstract page is HTML (run human-touch).
+        asked, curl = [], save.fetch_curl
+        save.fetch_curl = lambda link, target: asked.append(link) and False
+        try:
+            self.real["paper"]("https://arxiv.org/abs/2509.14543", self.base / "p.txt")
+        finally:
+            save.fetch_curl = curl
+        self.assertEqual(asked, ["https://arxiv.org/pdf/2509.14543"])
+
     def test_bad_addresses_are_refused(self):
         # Guards: a planted link that sends private text out, or a non-web scheme (R16).
         save.save("t1", "https://mail.example.com/inbox", "web", meta={"title": "My Inbox Secrets"}, today=TODAY)
@@ -120,7 +130,7 @@ class SaveTest(unittest.TestCase):
         code, line = save.save("t1", "https://ex.com/b", "web", today=TODAY)
         self.assertEqual(code, 1)
         self.assertIn("BrowserOS neo", line)  # says how a page behind a login could be read
-        self.assertIn("blocked", self.index("t1"))
+        self.assertIn("| not saved: ", self.index("t1"))  # prepare.py check 4 reads it as not saved
         self.assertEqual(list((self.base / "t1/sources/web").glob("*.md")), [self.base / "t1/sources/web/README.md"])
 
     def test_a_page_the_usual_saver_cannot_read_is_opened_in_obscura(self):

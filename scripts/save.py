@@ -9,8 +9,8 @@ In order: look for the link in every topic's source index and reuse a fresh copy
 with the free tool for the kind; check the page is real (a web page that is not: open it in Obscura, the browser the
 plugin installs, when the Browser setting is Obscura); write the index row with fingerprints, licence and Private.
 Prints one line: "saved <file>", "reused <file>", or "blocked <why>". Exit 0 for saved or reused, 1 for blocked or
-refused, 3 when the page needs the logged-in browser (Browser set to BrowserOS neo; with --no-person the saved
-profile is used).
+refused, 3 when the page needs the logged-in browser (Browser set to BrowserOS neo and a person is there; with
+--no-person that browser is never used and the page is blocked like any other).
 
 Only this script fetches. It never changes a saved file (R5); a stale source gets a new, dated copy.
 """
@@ -184,6 +184,8 @@ def fetch_web(link: str, target: pathlib.Path) -> bool:
 def fetch_paper(link: str, target: pathlib.Path) -> bool:
     """A PDF, kept beside its two texts: plain (sentences) and layout (tables)."""
     pdf = target.with_suffix(".pdf")
+    # An arXiv abstract page is HTML; its paper is the PDF at the same number (run human-touch, 2026-12-05).
+    link = re.sub(r"^(https?://(?:www\.)?arxiv\.org)/abs/", r"\1/pdf/", link)
     if not fetch_curl(link, pdf):
         return False
     layout = target.with_name(target.stem + settings.load()["prepare"]["layout_suffix"] + ".txt")
@@ -240,6 +242,7 @@ def fetch_book(link: str, target: pathlib.Path) -> bool:
     return fetch_curl(link, target)
 
 
+NOT_SAVED = settings.load()["prepare"]["not_saved_words"]
 FETCHERS = {"web": fetch_web, "paper": fetch_paper, "github": fetch_github, "video": fetch_video, "book": fetch_book}
 ENDINGS = {"web": ".md", "paper": ".txt", "github": ".json", "video": ".md", "book": ".txt"}
 
@@ -304,7 +307,7 @@ def save(topic: str, link: str, kind: str, name: str = "", meta: dict = None, lo
     index = topic_dir / "sources" / FOLDER[kind] / "README.md"
     same = [(where, row) for where, row in rows if clean_link(row.get("Link", "")) == link and row.get("File")]
     fresh = [(where, row) for where, row in same if not is_stale(row, kind, today)
-             and not row.get("File", "").lower().startswith("blocked:")]
+             and not row.get("File", "").lower().startswith(("blocked:", NOT_SAVED + ":"))]
     if fresh:
         where, row = fresh[-1]
         if where.parent.parent.parent != topic_dir:
@@ -353,9 +356,10 @@ def save(topic: str, link: str, kind: str, name: str = "", meta: dict = None, lo
         for leftover in (target, pdf, layout):  # none of them existed before this run (checked above)
             if kind == "paper" or leftover == target:
                 leftover.unlink(missing_ok=True)
-        if browser == "neo" and kind == "web":
-            return 3, f"blocked {why}; open it in the logged-in browser" + ("" if person else " (no person: saved profile)")
-        row.update({"File": f"blocked: {why}", "Licence": "unknown"})
+        if browser == "neo" and kind == "web" and person:
+            return 3, f"blocked {why}; open it in the logged-in browser"
+        # Check 4 of prepare.py reads a row without a file as fine only when it says "not saved".
+        row.update({"File": f"{NOT_SAVED}: {why}", "Licence": "unknown"})
         add_row(index, row)
         hint = ("" if kind != "web" else "; if it needs a login, BrowserOS neo can read it (set Browser to BrowserOS neo; "
                 "/search-once:setup helps set it up)")

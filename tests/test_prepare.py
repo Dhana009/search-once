@@ -261,6 +261,15 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(self.numbers(self.failures(
             **{"sources/extra-2026.md": "text\n"})), {4})
 
+    def test_code_writes_the_version_line_and_a_row_save_py_could_not_save_passes(self):
+        # Guards: check 12 failing because no worker writes facts/README.md, and check 4 failing on the row save.py
+        # writes for a page it could not save (run human-touch, 2026-12-05).
+        self.files.pop("notes/r/facts/README.md")
+        rows = self.files["sources/README.md"] + "| not saved: the fetch failed | Gone | unknown |\n"
+        self.assertEqual(self.failures(**{"sources/README.md": rows}), [])
+        readme = (self.topic / "notes/r/facts/README.md").read_text(encoding="utf-8")
+        self.assertEqual(readme.split("\n")[0], PREP["contract_version"])
+
     def test_source_check_reports_without_writing(self):
         # Guards: the per-source check rewrites the facts file while the
         # helper is still writing it (pilot step 3a: a write was refused),

@@ -5,7 +5,10 @@ Commands (from any folder; <topic> is a folder under the research_root setting):
       Refuses (exit 1, logged in <research_root>/run-log.md) an unapproved brief or a run the daily cap cannot hold;
       else makes notes/<report>-<YYYYMMDD-HHMMSS>/ with its run log and prints that report name.
   "<python>" "<plugin>/scripts/runlog.py" tokens <topic> <run report> <n> --step <step> [--reading] [--worker <agent id>]
-      Adds n tokens. With --worker, n is the worker's reported total so far (a resumed worker reports its running
+      Counts the run's tokens. A run tied to its session (the plugin's hook writes a "transcript:" line after
+      `runlog.py start`) is counted from Claude Code's own records of the session: the coordinator and every worker
+      since the run started, n ignored; a run whose records cannot be read gets "stop" (exit 2), never a guess.
+      Otherwise (only a log marked as from before 0.4.2) it adds n tokens. With --worker, n is the worker's reported total so far (a resumed worker reports its running
       total), and only the increase since its last report is added. Prints "go"; "stop reading: <why>" (exit 4) once the reading share is passed: no new reading,
       but the claim check, the report and the audit go on; or "stop: <why>" (exit 2) once the run's ceiling or the
       day's cap is passed: no new work may start.
@@ -25,6 +28,7 @@ Commands (from any folder; <topic> is a folder under the research_root setting):
 
 import argparse
 import datetime
+import json
 import pathlib
 import re
 import sys
@@ -38,6 +42,13 @@ CEILING = re.compile(r"^ceiling: (\d+)$", re.M)
 STARTED = re.compile(r"^started: (\S+)", re.M)
 BRIEF = re.compile(r"^brief: (.+)$", re.M)
 WORKER_TOTAL = r"^- tokens \+\d+ .*\(worker {} total (\d+)\)$"
+COUNTED = re.compile(r"^- tokens counted (\d+) ", re.M)
+TRANSCRIPT = re.compile(r"^transcript: (.+)$", re.M)
+# Written by start: this run is counted from the session's records, so a missing record stops it (0.4.2).
+COUNT_LINE = "count: from the session's records"
+# Only a log from before 0.4.2 carries this instead: without it (and with a transcript line) a run is counted from
+# the records, so deleting COUNT_LINE can never switch the ceiling and the daily cap to the agent's own numbers.
+LEGACY_LINE = "count: from reported totals (a log from before 0.4.2)"
 # The search steps a finished run must show (SKILL step 3): the note's start, and the brief part that asks for it.
 SEARCH_STEPS = (("searched:", ""), ("map:", "The map"), ("last look:", "Last look"))
 
@@ -53,8 +64,91 @@ def log_path(topic: str, report: str) -> pathlib.Path:
 
 
 def used(text: str) -> int:
-    """Tokens a run log has counted."""
-    return sum(int(m.group(1)) for m in (TOKENS.match(line) for line in text.splitlines()) if m)
+    """Tokens a run log has counted: its last count from the session's records, or the sum it was given."""
+    added = sum(int(m.group(1)) for m in (TOKENS.match(line) for line in text.splitlines()) if m)
+    counted = [int(found) for found in COUNTED.findall(text)]
+    return max([added] + counted[-1:])
+
+
+def record_calls(path: pathlib.Path, since: datetime.datetime, seen: dict, need: bool = False) -> int:
+    """Adds the model calls one session record (a .jsonl file Claude Code writes) made since a time to seen.
+
+    Each call is counted once. Its lines may differ (output tokens can grow over a call's streamed lines), so the
+    largest value of each field over its lines is kept, never the first. Raises ValueError (bad bytes, a call with no usable time) or OSError when the record cannot be
+    understood, and, with need, when it holds no call since the time: that is never counted as 0.
+    """
+    found = 0
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines()):
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        message = entry.get("message") if isinstance(entry, dict) else None
+        usage = message.get("usage") if isinstance(message, dict) else None
+        if entry.get("type") != "assistant" or not isinstance(usage, dict):
+            continue
+        when = datetime.datetime.fromisoformat(str(entry.get("timestamp", "")).replace("Z", "+00:00"))
+        if when.tzinfo is None:
+            raise ValueError("a model call with no time zone")
+        if when < since:
+            continue
+        found += 1
+        key = message.get("id") or (str(path), number)
+        merged = seen.setdefault(key, {})
+        for field, value in usage.items():
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and value > merged.get(field, 0):
+                merged[field] = value
+    if need and not found:
+        raise ValueError("no model call since the run started")
+    return found
+
+
+def weighed(calls: dict, weight: float) -> int:
+    """Tokens of model calls: input, cache writes and output in full and cache reads at weight.
+
+    Cache reads cost a tenth of fresh input (Anthropic's prices), and counted in full they would be most of the
+    number (run human-touch, 2026-12-05: 14M of 15M).
+    """
+    total = 0.0
+    for usage in calls.values():
+        total += sum(int(usage.get(key) or 0) for key in ("input_tokens", "cache_creation_input_tokens",
+                                                            "output_tokens"))
+        total += weight * int(usage.get("cache_read_input_tokens") or 0)
+    return int(total)
+
+
+def counted_from_records(text: str) -> bool:
+    """True for a run counted from the session's records: every run except a log marked LEGACY_LINE with no
+    transcript line (so deleting the count line, or the transcript line, does not switch the ceiling off)."""
+    return bool(TRANSCRIPT.search(text)) or LEGACY_LINE not in text
+
+
+def session_count(text: str) -> tuple:
+    """(coordinator, workers, worker records) since the run started, or None when the records cannot be read.
+
+    The coordinator is the session's own record; its workers are the records Claude Code keeps beside it, in
+    <record without .jsonl>/subagents/. Every worker active since the start counts, as the run cannot tell its own from
+    another task's in the same session; counting more is the safe side of a cap.
+    """
+    found = TRANSCRIPT.findall(text)
+    start = STARTED.search(text)
+    if not found or not start:
+        return None
+    record = pathlib.Path(found[-1].strip())
+    try:
+        since = datetime.datetime.fromisoformat(start.group(1)).astimezone()
+        weight = settings.load()["token_count"]["cache_read_weight"]
+        mine, others = {}, {}
+        record_calls(record, since, mine, need=True)  # the coordinator has always made a call since the start
+        paths = sorted((record.parent / record.stem / "subagents").glob("*.jsonl"))
+        for path in paths:
+            theirs = {}
+            record_calls(path, since, theirs)
+            # A call written to both the session record and a worker's record is counted once, as the coordinator's.
+            others.update({key: usage for key, usage in theirs.items() if key not in mine})
+    except (OSError, ValueError):
+        return None
+    return weighed(mine, weight), weighed(others, weight), len(paths)
 
 
 def today_sum(day: datetime.date) -> int:
@@ -114,7 +208,7 @@ def start(topic: str, report: str, brief_path: str, by: str, depth: str = "", no
         f"started: {now.isoformat(timespec='seconds')}", f"started by: {by}", f"brief: {path.resolve()}",
         f"depth: {depth}", f"ceiling: {ceiling}",
         "workers: " + ", ".join(f"{name} {role['model']} {role['effort']}" for name, role in roles.items()),
-        f"estimate: {estimate} tokens (log only)", "", "## Steps", ""]), encoding="utf-8")
+        f"estimate: {estimate} tokens (log only)", COUNT_LINE, "", "## Steps", ""]), encoding="utf-8")
     print(run)
     return 0
 
@@ -136,8 +230,21 @@ def add_tokens(topic: str, run: str, count: int, step: str, reading: bool = Fals
     values = settings.load()
     now = now or datetime.datetime.now()
     log = log_path(topic, run)
+    text = log.read_text(encoding="utf-8")
     line = f"- tokens +{count} {step}"
-    if worker:
+    if counted_from_records(text):
+        # Counted from the session's records, never from what a worker reports: teammate workers report nothing
+        # (run human-touch, 2026-12-05, counted 0 of about 2M).
+        counted = session_count(text)
+        if counted is None:
+            with log.open("a", encoding="utf-8") as out:
+                out.write(f"- tokens not counted {step}: no readable session record\n")
+            print("stop: tokens cannot be counted (no readable session record for this run; /search-once:setup)")
+            return 2
+        coordinator, workers, files = counted
+        line = (f"- tokens counted {coordinator + workers} {step} (coordinator {coordinator}, workers {workers} "
+                f"in {files} records)")
+    elif worker:
         seen = re.findall(WORKER_TOTAL.format(re.escape(worker)), log.read_text(encoding="utf-8"), re.M)
         last = int(seen[-1]) if seen else 0
         line = f"- tokens +{max(0, count - last)} {step} (worker {worker} total {max(count, last)})"
@@ -218,8 +325,26 @@ def end(topic: str, run: str, state: str, why: str, check: str = "", audit: str 
         # A run ends once: a later note must not turn a "stopped" run into "done" (run 4, 2026-12-05).
         print(f"refused: this run already ended: {ended[0]}")
         return 1
+    counted = session_count(text) if counted_from_records(text) else None
+    unread = ""
+    if counted is not None:
+        # The last count, so the writer and the audit are in "tokens used".
+        with log_path(topic, run).open("a", encoding="utf-8") as out:
+            out.write(f"- tokens counted {sum(counted[:2])} end (coordinator {counted[0]}, workers {counted[1]} in "
+                      f"{counted[2]} records)\n")
+        text = log_path(topic, run).read_text(encoding="utf-8")
+    elif counted_from_records(text):
+        # Never 0: a run whose records cannot be read is held at its full ceiling in the day's sum.
+        unread = " · tokens not counted (no readable session record), held at the ceiling"
+        with log_path(topic, run).open("a", encoding="utf-8") as out:
+            out.write(f"- tokens counted {CEILING.search(text).group(1)} end (no readable session record; held at "
+                      f"the ceiling)\n")
+        text = log_path(topic, run).read_text(encoding="utf-8")
     code = 0
     missing = missing_searches(text) if state == "done" else []
+    if state == "done" and counted is not None and counted[2] == 0:
+        # The plan's helpers read and check; none found means their records were not found, not that there were none.
+        missing.append("worker records (none found beside the session record)")
     if missing:
         state, why, code = "stopped", f"search steps not in the log: {', '.join(missing)} · {why}", 5
         print(f"stopped: search steps not in the log: {', '.join(missing)}")
@@ -228,7 +353,7 @@ def end(topic: str, run: str, state: str, why: str, check: str = "", audit: str 
         lines.append(f"check: {check}")
     if audit:
         lines.append(f"audit: {audit}")
-    lines.append(f"{END}{state} · {why}")
+    lines.append(f"{END}{state} · {why}{unread}")
     with log_path(topic, run).open("a", encoding="utf-8") as out:
         out.write("\n" + "\n".join(lines) + "\n")
     return code

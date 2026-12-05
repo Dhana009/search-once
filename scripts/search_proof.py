@@ -33,8 +33,10 @@ def bind(call: dict) -> None:
     command = (call.get("tool_input") or {}).get("command", "")
     if re.search(r"runlog\.py[\"']?\s+start\b", command) and out and call.get("session_id"):
         for log in runlog.base().glob(f"*/notes/{out[-1]}/run-log.md"):
+            # The session's record (Claude Code's transcript_path): runlog.py counts the run's tokens from it.
+            record = f"transcript: {call['transcript_path']}\n" if call.get("transcript_path") else ""
             with log.open("a", encoding="utf-8") as stream:
-                stream.write(f"\nsession: {call['session_id']}\n")
+                stream.write(f"\nsession: {call['session_id']}\n{record}")
 
 
 def open_runs(now: datetime.datetime, minutes: int, session: str = "") -> list:

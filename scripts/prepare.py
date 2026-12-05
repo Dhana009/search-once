@@ -246,6 +246,18 @@ def write_code_fields(research: Research) -> None:
         path.write_text("\n".join(lines), encoding="utf-8")
 
 
+def write_facts_readme(research: Research) -> None:
+    """Writes facts/README.md, whose first line is the contract version
+    (check 12), when no one has: the version is code's to state, and no
+    worker was told to write it (run human-touch, 2026-12-05)."""
+    readme = research.facts_dir / PREP["facts_readme"]
+    if research.facts_dir.is_dir() and not readme.exists():
+        readme.write_text(f"{PREP['contract_version']}\n\nThe fact notes, one "
+                          f"file per helper. Each note's quote is checked "
+                          f"against its saved source by prepare.py.\n",
+                          encoding="utf-8")
+
+
 def table_rows(text: str) -> list:
     """Each Markdown table as (header cells, [row cells…])."""
     tables = []
@@ -633,6 +645,7 @@ def run(research: Research, which: tuple) -> list:
         failures.extend(note_checks(research, note))
     failures = [f for f in failures if int(f.split()[0]) in which]
     write_code_fields(research)
+    write_facts_readme(research)
     for number in sorted(set(which) - set(NOTE_CHECKS)):
         failures.extend(CHECKS[number](research))
     return failures

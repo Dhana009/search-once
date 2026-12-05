@@ -27,9 +27,9 @@ and every worker you start do only what this skill says.
 | 8 Audit | a fresh research-checker on random notes | the count is in the report |
 | 9 Done | `runlog.py end`, once: a run's first end line is final | always |
 
-After every worker finishes, and after every resume, add its reported total tokens with its agent id: `runlog.py tokens <topic> <run> <n> --step <name> --worker <agent id>` (a resumed worker reports its running total; the code adds only the rise) (with
-`--reading` in steps 3 and 4). If it prints `stop: …`, start no new work: skip the steps not begun (note each with
-`runlog.py note`), and go to step 9 with `stopped` and the reason. These totals count the workers only: the coordinator's own searching and reading is not counted, so the ceiling and the daily cap undercount (a known gap; on a timer, `timeout_minutes` also ends the run). Tokens are known only afterwards, so before each
+After every worker finishes, and after every resume, count the run's tokens: `runlog.py tokens <topic> <run> 0 --step <name>` (with
+`--reading` in steps 3 and 4). The code counts them itself from Claude Code's records of this session, the coordinator's and every worker's, so nothing a worker reports is needed (a worker started as a teammate reports nothing). If it prints `stop: …`, start no new work: skip the steps not begun (note each with
+`runlog.py note`), and go to step 9 with `stopped` and the reason. If it prints `stop: tokens cannot be counted …`, the run's records were not found: start no new work and end the run `stopped` with that line (`/search-once:setup` helps). On a timer, `timeout_minutes` also ends the run. Tokens are known only afterwards, so before each
 worker or wave run `runlog.py tokens <topic> <run> 0 --step check` and start none on `stop:`. If it prints `stop reading: …` (exit 4), start no new
 reading or saving (note the sources not read as skipped) and go on to step 5 with what is read: the rest of the ceiling
 is kept for the claim check, the report and the audit.
@@ -105,7 +105,7 @@ script, a shell profile or Claude's settings. A helper reads all its files in on
 each file's notes while that file is open, and ends with "written: <files>". Then run `prepare.py source <topic> <run>
 <file>` for each of its files and resume it once with SendMessage, giving every failure to fix; it ends with "fixed";
 check again, and resume it once more only if failures are left. (Resuming a helper for every file cost about 75k tokens a
-source in the first real run, 2026-12-05; one turn for all its files is what the pilot measured at about 30k.) After each helper ends, add its tokens with
+source in the first real run, 2026-12-05; one turn for all its files is what the pilot measured at about 30k.) After each helper ends, count the tokens with
 `--reading`.
 
 ## Step 5: claim check (research-checker workers)

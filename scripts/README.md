@@ -8,12 +8,12 @@ Each runs with the plugin's own Python: `"${CLAUDE_PLUGIN_DATA}/venv/bin/python"
 | `prepare.py` | the 12 checks of `research-output v2`: `check <topic> <report>` (all, or `--round`), `source <topic> <report> <file>` and `note <topic> <report> <id>…` (checks 1-3, reporting only) |
 | `save.py` | `<topic> <link> --kind <paper/web/video/github/book>`: reuses a fresh saved copy or fetches with the free tool for the kind; PDFs as two texts and the PDF; checks the page is real (a web page that is not: Obscura, when Browser is Obscura); writes the index row with fingerprints, licence and Private; refuses bad addresses; logs every fetch |
 | `brief.py` | `check <brief.md>`: the brief gate; names every part still missing, or says the brief is complete |
-| `runlog.py` | the run log and the cost caps: `start` (refuses an unapproved brief or a full day), `tokens` (says stop at the ceiling, the reading share or the daily cap), `note`, `end`, `today` |
+| `runlog.py` | the run log and the cost caps: `start` (refuses an unapproved brief or a full day), `tokens` (counts the run's tokens from Claude Code's records of the session, coordinator and workers; says stop at the ceiling, the reading share or the daily cap, or when the records cannot be read), `note`, `end`, `today` |
 | `claims.py` | the claim check and the audit as files for a fresh checker: `input`, `apply`, `audit`, `count` |
 | `run.py` | starts a run with no person present (a timer or another program): checks the brief first, then runs Claude Code headless on the coordinator's model with only the allowed tools |
 | `neo_save.py` | saves a page read in the logged-in browser  |
 | `setup.py` | `check`: whether the tools the plugin installed for itself are there; `install`: the hook's install, now, in `CLAUDE_PLUGIN_DATA` (or the folder above the plugin's own venv, when run with that venv's Python; with any other Python and no `CLAUDE_PLUGIN_DATA` it says so and exits 6); it refuses any folder that is not the plugin's own |
-| `search_proof.py` | the PostToolUse hook: writes a "search call" line into each open run after a real search |
+| `search_proof.py` | the PostToolUse hook: writes a "search call" line into each open run after a real search, and ties a run to its session's record (`transcript:`) after `runlog.py start` |
 | `hook.sh` | the hooks: installs the tools into the plugin's data folder from `deps/requirements.lock` (sh only, no Python needed), says when they are not ready, and runs `search_proof.py` with the installed Python |
 | `pdf_text.py` | a PDF as two texts (sentences, and layout for tables) with pdfplumber |
 | `hub_view.py` | what search-once's tab in plugboard's panel shows, as JSON: today's tokens against the daily cap and the number of runs, the latest run, and the recent topics |
