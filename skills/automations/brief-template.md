@@ -37,6 +37,10 @@ Reweight, replace or add rows with the person.
 
 <fill: what never to bring back, one per line starting "- "; an entry may end "(until YYYY-MM-DD)" or "(paused)">
 
+## Always list
+
+Optional. Hosts whose new posts are always listed, even under the minimum score and the count (one per line, "- anthropic.com"; a host and path start such as "github.com/anthropics" also works). Leave the part out when nothing needs it.
+
 ## Bring back
 
 Count: 5

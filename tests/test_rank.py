@@ -85,6 +85,20 @@ class RankTest(unittest.TestCase):
         self.assertIn("https://weak.dev", [a["link"] for a in result["also"]])  # kept in Also seen, never lost
         self.assertEqual(len(result["picks"]) + len(result["also"]), 6)
 
+    def test_an_always_listed_host_is_never_dropped(self):
+        # Guards: a post from a source the person said to watch closely missing because it scored under the minimum.
+        low = item("Anthropic post", "https://www.anthropic.com/news/x", fits=0, use=0)
+        other = item("Other post", "https://example.com/y", fits=0, use=0)
+        picked = rank.rank([low, other], brief(always=["anthropic.com"]), set(), NOW, self.values)
+        self.assertEqual([p["link"] for p in picked["picks"]], ["https://www.anthropic.com/news/x"])
+        self.assertEqual(len(rank.rank([low, other], brief(), set(), NOW, self.values)["picks"]), 0)
+
+    def test_always_listed_items_may_pass_the_count_and_the_kind_limit(self):
+        # Guards: the count or most-per-kind quietly hiding a lab post.
+        posts = [item(f"Anthropic post {n}", f"https://anthropic.com/news/{n}", fits=0, use=0) for n in range(4)]
+        picked = rank.rank(posts, brief(always=["anthropic.com"], count=2, most_per_category=1), set(), NOW, self.values)
+        self.assertEqual(len(picked["picks"]), 4)
+
     def test_nothing_good_means_no_picks(self):
         # Guards: a notice sent on a slow day with nothing worth it.
         result = self.run_rank([item("Meh", "https://meh.dev", fits=1, use=0)])

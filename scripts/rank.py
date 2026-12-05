@@ -98,6 +98,12 @@ def likeness(one: dict, other: dict) -> float:
     return len(a & b) / len(a | b) if a | b else 0.0
 
 
+def always(item: dict, hosts: list) -> bool:
+    """True when the item's link is on a host (or host and path start) the brief says to always list."""
+    link = str(item.get("link", "")).lower().split("://")[-1].removeprefix("www.")
+    return any(link.startswith(h.removeprefix("www.")) or link.split("/")[0].endswith("." + h) for h in hosts if h)
+
+
 def banned(item: dict, never: list) -> str:
     """The Never entry an item falls under, or "": any comma-separated term of an entry found as whole words."""
     text = " " + " ".join(WORD.findall(f"{item.get('line', '')} {item.get('category', '')}".lower())) + " "
@@ -126,7 +132,13 @@ def rank(candidates: list, brief: dict, seen: set, now: datetime.datetime, value
     # Highest score first; a tie goes to the newer item, then the link, so the order never depends on the input's.
     items.sort(key=lambda i: (-i["score"], -(_when(i.get("date")) or oldest).timestamp(), i["key"]))
     weight, picks, per_kind = auto["mmr_weight"], [], {}
-    pool = [i for i in items if i["score"] >= brief["minimum_score"]]
+    hosts = brief.get("always") or []
+    forced = [i for i in items if always(i, hosts)]  # never dropped: not by the minimum, the count or the kind limit
+    for one in forced:
+        picks.append(one)
+        kind = str(one.get("category", "")).strip().lower()
+        per_kind[kind] = per_kind.get(kind, 0) + 1
+    pool = [i for i in items if i["score"] >= brief["minimum_score"] and i not in forced]
     while pool and len(picks) < brief["count"]:
         allowed = [i for i in pool
                    if per_kind.get(str(i.get("category", "")).strip().lower(), 0) < brief["most_per_category"]]

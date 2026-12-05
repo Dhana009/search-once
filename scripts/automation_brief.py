@@ -130,6 +130,7 @@ def parse(text: str, day: datetime.date = None) -> dict:
         "criteria": [{"name": row[0], "weight": float(row[1]) if _number(row[1]) else 0.0}
                      for row in brief_gate.table_rows(found.get("Worth it", "")) if len(row) >= 2],
         "never": never_entries(found.get("Never", ""), day),
+        "always": [line.lstrip("- ").strip().lower() for line in _lines(found.get("Always list", ""))],
         "count": _int(bring.get("count"), 0),
         "minimum_score": float(bring["minimum score"]) if _number(bring.get("minimum score")) else float(
             auto["minimum_score"]),

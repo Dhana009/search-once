@@ -308,7 +308,8 @@
     "template": "skills/automations/brief-template.md",
     "version_line": "automation v1",
     "optional_parts": [
-      "Topic"
+      "Topic",
+      "Always list"
     ],
     "ways": [
       "auto",
