@@ -18,17 +18,19 @@ import shutil
 import subprocess
 import sys
 
+import browser_page
 import settings
 
 
 def missing(values: dict = None, here: pathlib.Path = None) -> list:
-    """The tools not found: programs beside this Python, modules it cannot import, and system programs."""
+    """The tools not found: programs beside this Python, modules it cannot import, system programs, and Obscura."""
     values = values or settings.load()["setup"]
     here = here or pathlib.Path(sys.executable).parent
     gone = [name for name in values["programs"]
             if not ((here / name).is_file() or (here / f"{name}.exe").is_file())]  # .exe: Windows
     gone += [name for name in values["modules"] if importlib.util.find_spec(name) is None]
     gone += [name for name in values["system"] if not shutil.which(name)]
+    gone += [name for name in values.get("browser", {}) if browser_page.program() is None]
     return gone
 
 
@@ -36,8 +38,8 @@ def check() -> int:
     """Prints every tool's state; 0 when all are there, else 6."""
     values = settings.load()["setup"]
     gone = missing(values)
-    for group in ("programs", "modules", "system"):
-        for name, what in values[group].items():
+    for group in ("programs", "modules", "system", "browser"):
+        for name, what in values.get(group, {}).items():
             print(f"{'missing' if name in gone else 'ok'}: {name} · {what}")
     if gone:
         print(f"the tools install in the background at the start of a session; see "

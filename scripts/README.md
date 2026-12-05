@@ -6,7 +6,7 @@ Each runs with the plugin's own Python: `"${CLAUDE_PLUGIN_DATA}/venv/bin/python"
 |---|---|
 | `settings.py` | reads the defaults and the person's own settings; refuses a value shaped like a key |
 | `prepare.py` | the 12 checks of `research-output v2`: `check <topic> <report>` (all, or `--round`), `source <topic> <report> <file>` and `note <topic> <report> <id>…` (checks 1-3, reporting only) |
-| `save.py` | `<topic> <link> --kind <paper/web/video/github/book>`: reuses a fresh saved copy or fetches with the free tool for the kind; PDFs as two texts and the PDF; checks the page is real; writes the index row with fingerprints, licence and Private; refuses bad addresses; logs every fetch |
+| `save.py` | `<topic> <link> --kind <paper/web/video/github/book>`: reuses a fresh saved copy or fetches with the free tool for the kind; PDFs as two texts and the PDF; checks the page is real (a web page that is not: Obscura, when Browser is Obscura); writes the index row with fingerprints, licence and Private; refuses bad addresses; logs every fetch |
 | `brief.py` | `check <brief.md>`: the brief gate; names every part still missing, or says the brief is complete |
 | `runlog.py` | the run log and the cost caps: `start` (refuses an unapproved brief or a full day), `tokens` (says stop at the ceiling, the reading share or the daily cap), `note`, `end`, `today` |
 | `claims.py` | the claim check and the audit as files for a fresh checker: `input`, `apply`, `audit`, `count` |
@@ -16,5 +16,6 @@ Each runs with the plugin's own Python: `"${CLAUDE_PLUGIN_DATA}/venv/bin/python"
 | `search_proof.py` | the PostToolUse hook: writes a "search call" line into each open run after a real search |
 | `hook.sh` | the hooks: installs the tools into the plugin's data folder from `deps/requirements.lock` (sh only, no Python needed), says when they are not ready, and runs `search_proof.py` with the installed Python |
 | `pdf_text.py` | a PDF as two texts (sentences, and layout for tables) with pdfplumber |
-| `hub_view.py` | what search-once's tab in plugboard's panel shows, as JSON: today's runs, their state and tokens against the daily cap, and the newest front doors |
+| `hub_view.py` | what search-once's tab in plugboard's panel shows, as JSON: today's tokens against the daily cap and the number of runs, the latest run, and the recent topics |
+| `browser_page.py` | a page through Obscura (the browser installed with the plugin) as Markdown of its article: `save.py` uses it when the usual reader got no real text and Browser is Obscura |
 | `write_guard.py` | the PreToolUse hook: the plugin's workers may write only inside the research folder |

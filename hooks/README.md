@@ -5,6 +5,8 @@
 - **When a session starts, in the background:** `hook.sh install` installs the plugin's tools into its data folder
   (`${CLAUDE_PLUGIN_DATA}`) from `deps/requirements.lock`, but only when that lock differs from the installed copy
   (the first session after an install or update). This is the pattern Claude Code's plugin docs give for dependencies.
+- **Every hook:** `hook.sh` writes the Home switches Claude Code passes it (`CLAUDE_PLUGIN_OPTION_*`) to
+  `${CLAUDE_PLUGIN_DATA}/home.json`, which `scripts/settings.py` reads.
 - **When a session starts:** `hook.sh status` prints one line while the tools are not ready (installing, or the last
   install failed, with its log); nothing when they are.
 - **After every WebSearch, WebFetch and Bash call:** `hook.sh run search_proof.py` writes a "search call" line into
@@ -19,9 +21,10 @@
 `hub.tsx` (named under `modules`) is search-once's link to plugboard's hub (https://github.com/Dhana009/plugboard),
 by plugboard's `docs/PLUG_IN.md`. Without plugboard it shows nothing. With it:
 
-- search-once is listed on the hub's Home and has its own **search-once** tab: whether its tools are installed
-  (installing with the step, ready, or failed with the step), today's runs with their state and tokens against the
-  daily cap (`scripts/hub_view.py`), and the newest front doors (`index.md`).
+- search-once is listed on the hub's Home with its three switches (Depth, Daily token cap, Browser, from
+  `plugin.json`'s `userConfig`), and has its own short **search-once** tab: the state in a word (Ready, Installing
+  n/4, Failed), today's tokens against the daily cap and the number of runs, the latest run, the recent topics
+  (`scripts/hub_view.py`).
 - When an install that this session saw running ends, one notice goes through the hub (success, or error with the
   step), so it reaches the person's phone when they are away.
 

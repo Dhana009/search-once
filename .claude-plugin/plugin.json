@@ -1,6 +1,6 @@
 {
   "name": "search-once",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Search once, keep it: researches anything the same careful way every time, saves every source it reads, and checks that every claim leads back to the exact sentence. Ships no research; free by default.",
   "author": {
     "name": "research plugin authors"
@@ -24,5 +24,34 @@
       "api.openalex.org",
       "openlibrary.org"
     ]
+  },
+  "userConfig": {
+    "depth": {
+      "type": "string",
+      "title": "Depth",
+      "description": "How big a research run is when you name no depth: light (about 10 sources), medium (about 30), deep (about 70).",
+      "options": [
+        "light",
+        "medium",
+        "deep"
+      ],
+      "default": "medium"
+    },
+    "daily_token_cap": {
+      "type": "number",
+      "title": "Daily token cap",
+      "description": "Millions of tokens all research runs may use in a day; a run that would pass it does not start.",
+      "default": 6
+    },
+    "browser": {
+      "type": "string",
+      "title": "Browser",
+      "description": "For a page the usual reader cannot read: Obscura (installed with search-once, no logins) or BrowserOS neo (your logged-in browser; /search-once:setup helps set it up).",
+      "options": [
+        "Obscura",
+        "BrowserOS neo"
+      ],
+      "default": "Obscura"
+    }
   }
 }

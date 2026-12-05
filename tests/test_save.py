@@ -33,11 +33,15 @@ class SaveTest(unittest.TestCase):
         self.real = dict(save.FETCHERS)
         for kind in save.FETCHERS:
             save.FETCHERS[kind] = self.fake
+        self.browser = save.browser_page.fetch
+        self.opened = []
+        save.browser_page.fetch = self.fake_browser
         self.arxiv = save.arxiv_licence
         save.arxiv_licence = lambda link: "http://creativecommons.org/licenses/by/4.0/" if "arxiv" in link else ""
 
     def tearDown(self):
         save.FETCHERS.update(self.real)
+        save.browser_page.fetch = self.browser
         save.arxiv_licence = self.arxiv
         os.environ.pop(settings.USER_ENV, None)
         self.folder.cleanup()
@@ -48,6 +52,14 @@ class SaveTest(unittest.TestCase):
         if target.suffix == ".txt" and "pdf" in link:
             target.with_name(target.stem + ".layout.txt").write_text("| a | b |\n" + PAGE, encoding="utf-8")
             target.with_suffix(".pdf").write_bytes(b"%PDF")
+        return True
+
+    def fake_browser(self, link, target):
+        """Stands in for Obscura: opens only the links in self.rendered."""
+        self.opened.append(link)
+        if link not in getattr(self, "rendered", {}):
+            return False
+        target.write_text(self.rendered[link], encoding="utf-8")
         return True
 
     def index(self, topic, folder="web"):
@@ -102,8 +114,30 @@ class SaveTest(unittest.TestCase):
         self.pages["https://ex.com/b"] = "Please enable JavaScript to continue. " * 20
         code, line = save.save("t1", "https://ex.com/b", "web", today=TODAY)
         self.assertEqual(code, 1)
+        self.assertIn("BrowserOS neo", line)  # says how a page behind a login could be read
         self.assertIn("blocked", self.index("t1"))
         self.assertEqual(list((self.base / "t1/sources/web").glob("*.md")), [self.base / "t1/sources/web/README.md"])
+
+    def test_a_page_the_usual_saver_cannot_read_is_opened_in_obscura(self):
+        # Guards: a page that appears only after its own code runs lost from every research run.
+        self.pages["https://ex.com/app"] = "Loading…"
+        self.rendered = {"https://ex.com/app": PAGE}
+        code, line = save.save("t1", "https://ex.com/app", "web", today=TODAY)
+        self.assertEqual((code, self.opened), (0, ["https://ex.com/app"]), line)
+        self.assertIn("A real article.", (self.base / "t1/sources/web/ex-com-app.md").read_text(encoding="utf-8"))
+
+    def test_a_page_the_usual_saver_reads_never_opens_a_browser(self):
+        # Guards: every page waiting for a browser, or a browser forced on pages that save fine (DJ: "not mandated").
+        save.save("t1", "https://ex.com/a", "web", today=TODAY)
+        self.assertEqual(self.opened, [])
+
+    def test_with_browser_neo_a_page_that_needs_one_goes_to_the_logged_in_browser(self):
+        # Guards: the person's Browser switch ignored.
+        own = pathlib.Path(os.environ[settings.USER_ENV])
+        own.write_text(json.dumps(dict(json.loads(own.read_text()), browser="neo")))
+        self.pages["https://ex.com/x"] = "Sign in to continue. " * 20
+        code, line = save.save("t1", "https://ex.com/x", "web", today=TODAY)
+        self.assertEqual((code, self.opened), (3, []), line)
 
     def test_reuse_keeps_private(self):
         # Guards: a page saved through a login showing up as not private in another topic (D4).

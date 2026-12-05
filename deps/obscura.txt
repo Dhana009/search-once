@@ -1,0 +1,9 @@
+# Obscura, the browser search-once uses for a page that needs one (https://github.com/h4ckf0r0day/obscura,
+# Apache-2.0), fixed to the tested release; hook.sh refuses a download whose sha256 differs (the release's SHA256SUMS).
+# Lines: "version <v>", then "<target> <sha256>". No build for Windows on ARM.
+version v0.2.8
+aarch64-macos 399c1359e164a15818af3fc7b4d6831b2ad1ee9b43151e60f30881db96b03736
+x86_64-macos f17d82c2f1389126e327f9eaf4b7952499fd28cf0e3000814eee025462323dbe
+aarch64-linux 8992da970524571f6d41973b66f0f868098db78078e9268118e2d903608a905f
+x86_64-linux f651a7f478affbc386d2b1a64b8583893b7d81760fb00de7b1ce75a7f8c244ec
+x86_64-windows 467bce9ce8b3c8dbc5759b0da3aa22737b6d2ceba50c819bb602093768a54417

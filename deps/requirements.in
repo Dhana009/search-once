@@ -1,9 +1,12 @@
 # What search-once installs into its own data folder (${CLAUDE_PLUGIN_DATA}/venv), at the versions tested with it.
 # The lock (requirements.lock) is made from this file with:
-#   uv pip compile deps/requirements.in --universal --generate-hashes --python-version 3.12 -o deps/requirements.lock
+#   uv pip compile deps/requirements.in --universal --generate-hashes --python-version 3.12 --exclude-newer 2026-12-05T00:00:00Z -o deps/requirements.lock
 scrapling[shell]==0.5.2
 # yt-dlp comes with Agent Reach, which needs exactly yt-dlp 2026.8.19.
 pdfplumber==0.11.11
+# browser_page.py keeps a page's article from Obscura's HTML with these (Scrapling brings them too; named so they stay).
+beautifulsoup4==4.15.0
+markdownify==1.2.4
 # Agent Reach is a source archive, built at install: hook.sh passes --exclude-newer (the date the lock was tested), so
 # its build tools cannot be a release newer than that. Move that date together with the lock.
 agent-reach @ https://github.com/Panniantong/Agent-Reach/releases/download/v1.6.1/agent-reach.zip

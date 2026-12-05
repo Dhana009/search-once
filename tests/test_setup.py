@@ -40,13 +40,14 @@ class SetupTest(unittest.TestCase):
         self.bin = pathlib.Path(self.folder.name) / "bin"
         self.bin.mkdir()
         self.version = re.search(r"^version (\S+)", (ROOT / "deps" / "uv.txt").read_text(), re.M).group(1)
+        self.obscura = re.search(r"^version (\S+)", (ROOT / "deps" / "obscura.txt").read_text(), re.M).group(1)
 
     def tearDown(self):
         self.folder.cleanup()
 
-    def hook(self, *args, path=None):
+    def hook(self, *args, path=None, extra=None):
         env = {"PATH": path or os.environ.get("PATH", ""), "HOME": self.folder.name,
-               "CLAUDE_PLUGIN_ROOT": str(ROOT), "CLAUDE_PLUGIN_DATA": str(self.data)}
+               "CLAUDE_PLUGIN_ROOT": str(ROOT), "CLAUDE_PLUGIN_DATA": str(self.data), **(extra or {})}
         return subprocess.run([shutil.which("sh") or "/bin/sh", str(HOOK), *args], capture_output=True, text=True,
                               encoding="utf-8", env=env, input="{}", timeout=60)
 
@@ -56,6 +57,9 @@ class SetupTest(unittest.TestCase):
         (self.data / "bin" / "uv").write_text(FAKE_UV)
         (self.data / "bin" / "uv").chmod(0o755)
         (self.data / "bin" / "uv.version").write_text(self.version + "\n")
+        # Obscura as an earlier install left it, so the install does not download it (its own test below does).
+        (self.data / "obscura").mkdir()
+        (self.data / "obscura" / "version").write_text(self.obscura + "\n")
 
     def test_a_new_install_says_the_tools_are_coming_and_no_hook_fails(self):
         # Guards: "python3: not found" at every session start and after every search on a machine with no Python.
@@ -88,7 +92,7 @@ class SetupTest(unittest.TestCase):
         self.data.mkdir(parents=True)
         (self.data / "installing").mkdir()
         (self.data / "install.state").write_text("step 2 1 Python 3.12\n")
-        self.assertRegex(self.hook("report").stdout, r"^installing: step 2 of 3, Python 3\.12, for \d+ s so far")
+        self.assertRegex(self.hook("report").stdout, r"^installing: step 2 of 4, Python 3\.12, for \d+ s so far")
         (self.data / "installing").rmdir()
         self.fake_uv() if not (self.data / "bin").exists() else None
         done = self.hook("install")
@@ -131,6 +135,38 @@ class SetupTest(unittest.TestCase):
         self.assertIn("failed", log)
         self.assertFalse((self.data / "venv").exists())
         self.assertIn("failed", self.hook("status").stdout)
+
+    @unittest.skipIf(os.name == "nt", "a stand-in uv cannot be a .exe; the real install is checked on Windows in CI")
+    def test_an_obscura_download_that_is_not_the_tested_file_is_refused(self):
+        # Guards: a changed or harmful browser release landing on a user's machine unchecked.
+        self.fake_uv()
+        shutil.rmtree(self.data / "obscura")
+        (self.bin / "curl").write_text('#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\necho junk > "$2"\n')
+        (self.bin / "curl").chmod(0o755)
+        out = self.hook("install", path=f"{self.bin}:/usr/bin:/bin")
+        log = (self.data / "install.log").read_text()
+        self.assertIn("refused: the Obscura download is not the tested file", log)
+        self.assertIn("installing its tools failed at: Obscura", out.stdout)
+        self.assertFalse((self.data / "obscura" / "obscura").exists())
+
+    def test_the_browser_release_is_fixed_for_every_machine_kind(self):
+        # Guards: a Mac, Linux or Windows machine with no checked Obscura to install.
+        text = (ROOT / "deps" / "obscura.txt").read_text()
+        for target in ("aarch64-macos", "x86_64-macos", "aarch64-linux", "x86_64-linux", "x86_64-windows"):
+            self.assertRegex(text, rf"(?m)^{target} [0-9a-f]{{64}}$")
+
+    def test_the_home_switches_are_written_only_into_the_plugins_own_folder(self):
+        # Guards: a switch on Home that never reaches the research run, a strange value passed on, or a file dropped
+        # into a folder that is not search-once's, which would then refuse to install there.
+        options = {"CLAUDE_PLUGIN_OPTION_DEPTH": "light", "CLAUDE_PLUGIN_OPTION_DAILY_TOKEN_CAP": "3",
+                   "CLAUDE_PLUGIN_OPTION_BROWSER": "BrowserOS neo"}
+        self.data.mkdir(parents=True)
+        self.hook("status", extra=options)
+        self.assertFalse((self.data / "home.json").exists())
+        (self.data / ".search-once").touch()
+        self.hook("status", extra=dict(options, CLAUDE_PLUGIN_OPTION_DEPTH="rm -rf"))
+        written = __import__("json").loads((self.data / "home.json").read_text())
+        self.assertEqual(written, {"depth": "", "daily_token_cap": "3", "browser": "BrowserOS neo"})
 
     def test_every_package_in_the_lock_has_an_exact_version_and_a_hash(self):
         # Guards: a dependency installed at whatever version its author published last.

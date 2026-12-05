@@ -1,21 +1,27 @@
-"""What search-once's tab in plugboard's panel shows: today's runs, their tokens, and the newest front doors.
+"""What search-once's tab in plugboard's panel shows: the day's tokens and runs, the latest run, the recent topics.
 
 Command (from the session's folder, as a relative research_root is read against it):
   "<python>" "<plugin>/scripts/hub_view.py"
-      Prints one JSON object: {"research_root", "today": {"tokens", "cap", "runs": [{"topic", "run", "state",
-      "tokens"}]}, "front_doors": [{"topic", "run", "path"}]}. A run's state is "going" (no end line yet), "done" or
-      "stopped". The counts come from runlog.py, so the tab and the daily cap never disagree.
+      Prints one JSON object: {"today": {"tokens", "cap", "runs"}, "latest": {"topic", "report", "state", "started",
+      "tokens"} or null, "topics": [names]}. A run's state is "going" (no end line yet), "done" or "stopped"; "report"
+      is the run's name without the date runlog.py adds; "started" is its start, as runlog.py wrote it. "topics" are
+      the topics with a front door (notes/<run>/index.md), the most recently changed first, each once. The counts come
+      from runlog.py, so the tab and the daily cap never disagree.
 
 Why: hooks/hub.tsx draws the tab but never reads the settings itself; this script is the one reader (requirements
 R14). The install's own state is read by hub.tsx from install.state, since before the install there is no Python.
+The tab is kept short on purpose (decision 0018 in DJ's learning-mode: one line per thing, no file paths).
 """
 
 import datetime
 import json
+import re
 import sys
 
 import runlog
 import settings
+
+DATED = re.compile(r"^(.*)-\d{8}-\d{6}$")
 
 
 def run_state(text: str) -> str:
@@ -26,34 +32,40 @@ def run_state(text: str) -> str:
     return "done" if ended[0].startswith("done") else "stopped"
 
 
-def runs_on(day: datetime.date, limit: int) -> list:
-    """The runs started on day, newest first."""
+def runs() -> list:
+    """Every run as (started, topic, run name, log text), newest first."""
     found = []
     for log in runlog.base().glob("*/notes/*/run-log.md"):
         text = log.read_text(encoding="utf-8")
         start = runlog.STARTED.search(text)
-        if not start or not start.group(1).startswith(day.isoformat()):
-            continue
-        found.append((start.group(1), {"topic": log.parents[2].name, "run": log.parent.name,
-                                       "state": run_state(text), "tokens": runlog.used(text)}))
-    return [run for _, run in sorted(found, key=lambda pair: pair[0], reverse=True)[:limit]]
+        if start:
+            found.append((start.group(1), log.parents[2].name, log.parent.name, text))
+    return sorted(found, key=lambda one: one[0], reverse=True)
 
 
-def front_doors(limit: int) -> list:
-    """The runs' front doors (<topic>/notes/<run>/index.md), the most recently changed first."""
+def topics(limit: int) -> list:
+    """The topics with a front door, the most recently changed first, each once."""
     doors = sorted(runlog.base().glob("*/notes/*/index.md"), key=lambda path: path.stat().st_mtime, reverse=True)
-    return [{"topic": door.parents[2].name, "run": door.parent.name, "path": door.resolve().as_posix()}
-            for door in doors[:limit]]
+    names = []
+    for door in doors:
+        if door.parents[2].name not in names:
+            names.append(door.parents[2].name)
+    return names[:limit]
 
 
 def view(day: datetime.date) -> dict:
     """Everything the tab shows."""
     values = settings.load()
-    shown = values["hub"]
-    return {"research_root": runlog.base().resolve().as_posix(),
-            "today": {"tokens": runlog.today_sum(day), "cap": values["daily_cap_tokens"],
-                      "runs": runs_on(day, shown["runs"])},
-            "front_doors": front_doors(shown["front_doors"])}
+    every = runs()
+    latest = None
+    if every:
+        started, topic, name, text = every[0]
+        dated = DATED.match(name)
+        latest = {"topic": topic, "report": dated.group(1) if dated else name, "state": run_state(text),
+                  "started": started, "tokens": runlog.used(text)}
+    return {"today": {"tokens": runlog.today_sum(day), "cap": values["daily_cap_tokens"],
+                      "runs": sum(1 for started, *_ in every if started.startswith(day.isoformat()))},
+            "latest": latest, "topics": topics(values["hub"]["topics"])}
 
 
 def main() -> int:

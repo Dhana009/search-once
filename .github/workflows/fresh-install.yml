@@ -5,7 +5,7 @@ name: fresh install
 on:
   workflow_dispatch:
   push:
-    paths: [deps/**, scripts/hook.sh, scripts/setup.py, scripts/save.py, scripts/pdf_text.py, scripts/hub_view.py, hooks/**, tests/hub*, types/**, .github/workflows/fresh-install.yml]
+    paths: [deps/**, scripts/hook.sh, scripts/setup.py, scripts/save.py, scripts/pdf_text.py, scripts/hub_view.py, scripts/browser_page.py, hooks/**, tests/hub*, types/**, .github/workflows/fresh-install.yml]
 jobs:
   install:
     strategy:
@@ -58,6 +58,11 @@ jobs:
           "$PY" "$CLAUDE_PLUGIN_ROOT/scripts/save.py" smoke https://en.wikipedia.org/wiki/Markdown --kind web --name md --title T --author A --who independent --page-date 2026-12-01 --no-person
           "$PY" "$CLAUDE_PLUGIN_ROOT/scripts/save.py" smoke https://arxiv.org/pdf/1706.03762 --kind paper --name att --title T --author A --who independent --page-date 2017-06-12 --no-person
           grep -m1 "3.5 days" "$RUNNER_TEMP/research/smoke/sources/papers/att.txt"
+      - name: Obscura opens a page drawn by its own code (the usual reader gets nothing from it)
+        run: |
+          "$PY" "$CLAUDE_PLUGIN_ROOT/scripts/save.py" smoke https://excalidraw.com/ --kind web --name drawn --title T --author A --who independent --page-date 2026-12-05 --no-person
+          wc -c "$RUNNER_TEMP/research/smoke/sources/web/drawn.md"
+          grep -m1 -i "drawings" "$RUNNER_TEMP/research/smoke/sources/web/drawn.md"
       - name: the write guard
         run: |
           out=$(echo '{"agent_type":"search-once:research-helper","tool_input":{"file_path":"'"$HOME"'/.bashrc"}}' | sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" run write_guard.py 2>&1; echo "exit $?")

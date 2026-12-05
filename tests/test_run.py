@@ -113,9 +113,9 @@ class RunTest(unittest.TestCase):
         self.assertTrue(run.rule_path(self.folder.name).startswith("//"))
         self.assertNotIn("\\", run.rule_path(self.folder.name))
 
-    def test_browser_tools_only_when_logins_are_on(self):
+    def test_browser_tools_only_when_the_browser_is_browseros_neo(self):
         # Guards: a timer run reaching the person's logged-in accounts they never turned on (R12).
-        self.own.write_text(json.dumps(dict(self.values, browser_login=True)))
+        self.own.write_text(json.dumps(dict(self.values, browser="neo")))
         run.start("t", "r", str(self.brief))
         self.assertIn("browseros", json.loads(self.args.read_text())[-1])
 

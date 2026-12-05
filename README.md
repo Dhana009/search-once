@@ -12,7 +12,7 @@ your settings name (`research/` by default, inside the folder you start the run 
 helpers' tokens only. The coordinator's own searching and reading is on top, is not capped and is not yet measured, so any
 run can spend more than its cap by an unknown amount. A run started by a timer (`run.py`) also has a hard dollar stop
 that counts everything, the coordinator included: $3 light, $7.50 medium, $15 deep (`timer.max_budget_usd`), and it
-stops at 180 minutes. A run you start in chat has neither, so watch it. Budget with that in mind. Logging in through a browser and paid services are off until you turn them on in your own settings file.
+stops at 180 minutes. A run you start in chat has neither, so watch it. Budget with that in mind. Reading pages through your logged-in browser and paid services are off until you turn them on.
 
 ## Install
 
@@ -47,15 +47,18 @@ plugin deletes that folder. Until the install is done, the session shows one lin
 | pdfplumber 0.11.11 | turns a PDF into text twice: sentences, and tables |
 | Agent Reach 1.6.1 | reads GitHub repositories and YouTube captions |
 | yt-dlp 2026.8.19 | YouTube captions when Agent Reach is blocked (the version Agent Reach needs) |
+| Obscura v0.2.8 | a browser with no window and no logins, for a page the usual reader cannot read (one that appears only after its own code runs); its download is checked by its sha256 ([Obscura](https://github.com/h4ckf0r0day/obscura), Apache-2.0) |
 
 Every package and every one of their dependencies (62 in all) is fixed in `deps/requirements.lock` at an exact
 version with its sha256, and installed with `--require-hashes`: a file that does not match is refused. The install
-takes about 600 MB. No browser is downloaded. `"<python>" "<plugin>/scripts/setup.py" check` says whether everything is
+takes about 750 MB (Obscura about 140 MB of it). `"<python>" "<plugin>/scripts/setup.py" check` says whether everything is
 there, and where the install log is.
 
 Claude Code gives the rest: web search, the helper, checker and writer agents (Sonnet, medium effort), and the plugin's
-hooks. It searches only free public sources: web search, arXiv, OpenAlex, Open Library, GitHub, YouTube. Logging in
-through a browser (BrowserOS neo) and paid services are off until you turn them on in your own settings.
+hooks. It searches only free public sources: web search, arXiv, OpenAlex, Open Library, GitHub, YouTube. Most pages are
+read the usual way; Obscura opens only a page that needs a browser. A page behind a login (a post on X, a LinkedIn
+page) needs BrowserOS neo, your own logged-in browser for agents: off until you set Browser to it, and
+`/search-once:setup` helps you set it up. Paid services are off until you turn them on in your own settings.
 
 **What it keeps, and where:** saved copies of everything it reads, one checked note per fact, the report, its front
 door and a run log, all in the folder your settings name, on your machine. The plugin itself holds no research and
@@ -63,10 +66,14 @@ nothing about anyone.
 
 ## With plugboard
 
-search-once works on its own. With [plugboard](https://github.com/Dhana009/plugboard) installed, it also has a
-**search-once** tab in plugboard's panel (`/hub`): whether its tools are installed, today's runs and their tokens
-against the daily cap, and the newest front doors. When its background install ends, you get one notice through
-plugboard (on your phone too, when you are away).
+search-once works on its own. With [plugboard](https://github.com/Dhana009/plugboard) installed (`/hub`):
+
+- **Home** shows its three switches: **Depth** (light, medium, deep), **Daily token cap** (in millions) and **Browser**
+  (Obscura or BrowserOS neo, for a page that needs a browser). They are also in `/config`. A value in your own
+  settings file wins over the switch.
+- Its **search-once** tab shows, in a few short lines: whether its tools are ready (or which install step, or why it
+  failed), today's tokens against the cap and the number of runs, the latest run, and your recent research topics.
+- When its background install ends, you get one notice through plugboard (on your phone too, when you are away).
 
 ## Settings
 
@@ -94,4 +101,4 @@ stops if a settings value looks like a key.
 | `types/` | plugboard's hub contract, for the plugboard tab |
 | `tests/` | one test file per script, and the plugboard tab's tests |
 
-Status: 0.3.0. Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.
+Status: 0.4.0. Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.

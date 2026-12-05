@@ -19,9 +19,9 @@ const PANEL = {
   props: { title: 'Claude Mods', isFocused: false, bodyColumns: 100, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
 } as const
 const VIEW = {
-  research_root: '/r',
-  today: { tokens: 1_302_801, cap: 6_000_000, runs: [{ topic: 'web-tools', run: 'tools-20261205-112703', state: 'done', tokens: 328_425 }] },
-  front_doors: [{ topic: 'web-tools', run: 'tools-20261205-112703', path: '/r/web-tools/notes/tools-20261205-112703/index.md' }],
+  today: { tokens: 1_302_801, cap: 6_000_000, runs: 5 },
+  latest: { topic: 'web-tools', report: 'page-to-markdown-tools', state: 'stopped', started: '2026-12-05T12:25:01', tokens: 366_376 },
+  topics: ['free-web-to-markdown', 'agent-failures-q1-pilot'],
 }
 
 /** A path as these stand-ins spell it: Windows hands them over as D:\\data\\…, Mac and Linux as /data/…. */
@@ -37,6 +37,7 @@ function standIn(on: On, files: Record<string, string>, folders: Record<string, 
     const path = posix(e.path)
     if (path.endsWith('.claude-plugin/plugin.json')) return { value: '{"version": "0.3.0"}' }
     if (path.endsWith('/deps/requirements.lock')) return { value: LOCK }
+    if (path.endsWith('/deps/obscura.txt')) return { value: '# Obscura\nversion v0.2.8\nx86_64-linux abc\n' }
     const text = files[path]
     if (text === undefined) throw new Error(`no such file: ${path}`)
     return { value: text }
@@ -54,12 +55,13 @@ function standIn(on: On, files: Record<string, string>, folders: Record<string, 
   on('turn.complete', () => ({ text: '' }))
 }
 
-const READY = { [`${DATA}/install.state`]: 'done 2026-12-05 09:58 54\n', [`${DATA}/requirements.lock`]: LOCK }
+const OBSCURA = { [`${DATA}/obscura/version`]: 'v0.2.8\n' }
+const READY = { [`${DATA}/install.state`]: 'done 2026-12-05 09:58 54\n', [`${DATA}/requirements.lock`]: LOCK, ...OBSCURA }
 const INSTALLING = { [`${DATA}/install.state`]: `step 2 ${NOW / 1000 - 40} Python 3.12\n` }
 const PYTHON = { [`${DATA}/venv/bin`]: ['python'] }
 const TURN = { answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as never
 
-test('the tab shows the install, today and the front doors, with plugboard', async ($, on) => {
+test('the tab is short: the state, today, the latest run and the recent topics, with plugboard', async ($, on) => {
   const hub = fakeHub(on)
   const ran: string[][] = []
   standIn(on, READY, { [`${DATA}/venv/bin`]: ['python'] }, ran)
@@ -67,11 +69,14 @@ test('the tab shows the install, today and the front doors, with plugboard', asy
   hub.tab = 'search-once'
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANEL, surface })
-    expect((await ui.find({ type: 'Text', text: /^Ready/ }))?.text).toBe('Ready: its tools are installed (2026-12-05 09:58, in 54 s).')
-    expect((await ui.find({ type: 'Text', text: /^Today/ }))?.text).toBe('Today: 1.3M of 6.0M tokens · 1 run')
-    expect((await ui.find({ type: 'Text', text: /^11:27/ }))?.text).toBe('11:27 tools (web-tools) · done · 328k')
-    expect((await ui.find({ type: 'Text', text: /^In / }))?.text).toBe('In /r:')
-    expect((await ui.find({ type: 'Text', text: /index\.md$/ }))?.text).toBe('web-tools/notes/tools-20261205-112703/index.md')
+    // Guards: a tab too cluttered to read (DJ: "this is too clutered unabler to understand"; decision 0018).
+    expect((await ui.find({ type: 'Text', text: /Ready$/ }))?.text).toBe('● Ready')
+    expect((await ui.find({ type: 'Text', text: /^Today/ }))?.text).toBe('Today    1.3M of 6M tokens · 5 runs')
+    expect((await ui.find({ type: 'Text', text: /^Latest/ }))?.text).toBe('Latest   page-to-markdown-tools')
+    expect((await ui.find({ type: 'Text', text: /stopped ·/ }))?.text).toBe('         stopped · 12:25 · 366k')
+    expect((await ui.find({ type: 'Text', text: /free-web-to-markdown/ }))?.text).toBe('  free-web-to-markdown')
+    expect(await ui.find({ type: 'Text', text: /\w\/\w/ })).toBeUndefined()  // no file paths
+    expect(await ui.find({ type: 'Text', text: /^.{43,}$/ })).toBeUndefined()  // fits the narrow panel
     await ui.unmount()
   }
   expect(hub.tabs.map(tab => [tab.id, tab.title])).toEqual([['search-once', 'search-once']])
@@ -98,7 +103,8 @@ test('while installing, the tab says the step and runs nothing', async ($, on) =
   await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
   hub.tab = 'search-once'
   const ui = await $.ui.mount({ ...PANEL, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /^Installing/ }))?.text).toBe('Installing its tools: step 2 of 3, Python 3.12, for 40 s so far.')
+  expect((await ui.find({ type: 'Text', text: /^Installing/ }))?.text).toBe('Installing 2/4')
+  expect((await ui.find({ type: 'Text', text: /^Python/ }))?.text).toBe('Python 3.12 · 40 s')
   expect(await ui.find({ type: 'Text', text: /^Today/ })).toBeUndefined()
   await ui.unmount()
   expect(ran).toEqual([])
@@ -159,11 +165,11 @@ test('an install already done when the session starts sends nothing', async ($, 
 
 test('an install made before install.state existed is ready', async ($, on) => {
   const hub = fakeHub(on)
-  standIn(on, { [`${DATA}/requirements.lock`]: LOCK }, PYTHON)
+  standIn(on, { [`${DATA}/requirements.lock`]: LOCK, ...OBSCURA }, PYTHON)
   await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
   hub.tab = 'search-once'
   const ui = await $.ui.mount({ ...PANEL, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /^Ready/ }))?.text).toBe('Ready: its tools are installed.')
+  expect((await ui.find({ type: 'Text', text: /Ready$/ }))?.text).toBe('● Ready')
   await ui.unmount()
 })
 
@@ -173,7 +179,7 @@ test('an installed lock from an older version is not ready', async ($, on) => {
   await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
   hub.tab = 'search-once'
   const ui = await $.ui.mount({ ...PANEL, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /^Ready/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /Ready$/ })).toBeUndefined()
   await ui.unmount()
 })
 
@@ -183,7 +189,7 @@ test('another tab of the panel is left to the hub', async ($, on) => {
   await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
   hub.tab = 'home'
   const ui = await $.ui.mount({ ...PANEL, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /^Ready/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /Ready$/ })).toBeUndefined()
   await ui.unmount()
 })
 
@@ -199,7 +205,7 @@ test('without plugboard search-once starts, draws nothing and sends no toast of 
   Object.assign(folders, PYTHON)
   await $.turn.complete(TURN)
   const ui = await $.ui.mount({ ...PANEL, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /^Ready/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /Ready$/ })).toBeUndefined()
   await ui.unmount()
   expect(toasts).toEqual([])
 })

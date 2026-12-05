@@ -7,6 +7,8 @@
 #   hook.sh setup             the install now, in the foreground, printing each step, then the report (/search-once:setup).
 #   hook.sh report            the install's state in plain words: not installed, installing (which step), ready, failed.
 #   hook.sh run <script> ...  runs a plugin script with the installed Python; quiet (exit 0) when not installed yet.
+# The tools: uv (deps/uv.txt), Python and the packages (deps/requirements.lock), and Obscura, the browser for a page that
+# needs one (deps/obscura.txt), each fixed to a tested release and checked by its sha256.
 # Each step is written to ${CLAUDE_PLUGIN_DATA}/install.state, so the state is known at any moment.
 root=${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 data=${CLAUDE_PLUGIN_DATA:-}
@@ -17,10 +19,22 @@ case "$(uname -s)" in
   *) exe=""; python="$data/venv/bin/python" ;;
 esac
 uv="$data/bin/uv$exe"
+obscura_version=$(sed -n 's/^version //p' "$root/deps/obscura.txt")
 
 [ -n "$data" ] || { case "$1" in install|setup|report) echo "search-once: CLAUDE_PLUGIN_DATA is not set; run this from Claude Code (/search-once:setup)" ;; esac; exit 0; }
+
+home_values() {  # the Home switches (plugin.json userConfig) Claude Code passes every hook, for settings.py
+  depth=$CLAUDE_PLUGIN_OPTION_DEPTH; cap=$CLAUDE_PLUGIN_OPTION_DAILY_TOKEN_CAP; browser=$CLAUDE_PLUGIN_OPTION_BROWSER
+  [ -n "$depth$cap$browser" ] && [ -e "$data/.search-once" ] || return 0  # only the plugin's own data folder
+  case "$depth" in light|medium|deep) ;; *) depth="" ;; esac
+  case "$cap" in ''|*[!0-9.]*) cap="" ;; esac
+  case "$browser" in Obscura|"BrowserOS neo") ;; *) browser="" ;; esac
+  printf '{"depth": "%s", "daily_token_cap": "%s", "browser": "%s"}\n' "$depth" "$cap" "$browser" > "$data/home.json.new" &&
+    mv "$data/home.json.new" "$data/home.json"
+}
+home_values
 state="$data/install.state"
-STEPS=3
+STEPS=4
 
 step() {  # step <n> <what>: the current step, for the report and the log
   echo "step $1 $(date +%s) $2" > "$state"
@@ -28,7 +42,53 @@ step() {  # step <n> <what>: the current step, for the report and the log
 }
 
 ready() {
-  [ -x "$python" ] && cmp -s "$lock" "$data/requirements.lock"
+  [ -x "$python" ] && cmp -s "$lock" "$data/requirements.lock" &&
+    [ "$(cat "$data/obscura/version" 2>/dev/null)" = "$obscura_version" ]
+}
+
+obscura_target() {  # the name Obscura's releases give this machine; none for Windows on ARM
+  case "$(uname -m)" in arm64|aarch64) arch=aarch64 ;; x86_64|amd64) arch=x86_64 ;; *) return 1 ;; esac
+  case "$(uname -s)" in
+    Darwin) echo "$arch-macos" ;;
+    Linux) echo "$arch-linux" ;;
+    MINGW*|MSYS*|CYGWIN*) [ "$arch" = x86_64 ] && echo "x86_64-windows" ;;
+    *) return 1 ;;
+  esac
+}
+
+unzip_to() {  # unzip_to <zip> <folder>: unzip, or PowerShell's Expand-Archive on a Windows without unzip
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -o -q "$1" -d "$2"
+  else
+    powershell.exe -NoProfile -Command "Expand-Archive -Force -LiteralPath '$(cygpath -w "$1")' -DestinationPath '$(cygpath -w "$2")'"
+  fi
+}
+
+get_obscura() {  # into $data/obscura; a machine with no build gets the version file alone (setup then says so)
+  [ "$(cat "$data/obscura/version" 2>/dev/null)" = "$obscura_version" ] && return 0
+  rm -rf "$data/obscura" "$data/tmp"
+  mkdir -p "$data/tmp/obscura"
+  if ! target=$(obscura_target); then
+    echo "no Obscura build for $(uname -s) $(uname -m); pages that need a browser are skipped"
+    mkdir -p "$data/obscura" && echo "$obscura_version" > "$data/obscura/version"
+    rm -rf "$data/tmp"
+    return 0
+  fi
+  want=$(sed -n "s/^$target //p" "$root/deps/obscura.txt")
+  case "$target" in *windows*) archive=obscura.zip ;; *) archive=obscura.tar.gz ;; esac
+  curl -fsSL --proto =https -o "$data/tmp/$archive" \
+    "https://github.com/h4ckf0r0day/obscura/releases/download/$obscura_version/obscura-$target.${archive#obscura.}" ||
+    { echo "Obscura download failed"; rm -rf "$data/tmp"; return 1; }
+  if [ "$(sha256_of "$data/tmp/$archive")" != "$want" ]; then
+    echo "refused: the Obscura download is not the tested file (sha256 differs)"
+    rm -rf "$data/tmp"
+    return 1
+  fi
+  if [ "$archive" = obscura.zip ]; then unzip_to "$data/tmp/obscura.zip" "$data/tmp/obscura"
+  else tar -xzf "$data/tmp/obscura.tar.gz" -C "$data/tmp/obscura"; fi
+  [ -f "$data/tmp/obscura/obscura$exe" ] && mv "$data/tmp/obscura" "$data/obscura" &&
+    echo "$obscura_version" > "$data/obscura/version" || { echo "Obscura unpack failed"; rm -rf "$data/tmp"; return 1; }
+  rm -rf "$data/tmp"
 }
 
 uv_target() {
@@ -61,11 +121,7 @@ get_uv() {
     return 1
   fi
   if [ "$archive" = uv.zip ]; then
-    if command -v unzip >/dev/null 2>&1; then
-      unzip -o -q "$data/tmp/uv.zip" -d "$data/tmp/uv-$target"
-    else
-      powershell.exe -NoProfile -Command "Expand-Archive -Force -LiteralPath '$(cygpath -w "$data/tmp/uv.zip")' -DestinationPath '$(cygpath -w "$data/tmp/uv-$target")'"
-    fi
+    unzip_to "$data/tmp/uv.zip" "$data/tmp/uv-$target"
   else
     tar -xzf "$data/tmp/uv.tar.gz" -C "$data/tmp"
   fi
@@ -102,6 +158,7 @@ install() {
     UV_CACHE_DIR="$data/cache" "$uv" pip install --quiet --python "$python" --exclude-newer 2026-12-05T00:00:00Z \
       --require-hashes -r "$lock" &&
     cp "$lock" "$data/requirements.lock" &&
+    step 4 "Obscura, the browser for pages that need one (checked by its sha256)" && get_obscura &&
     echo "done $(date '+%Y-%m-%d %H:%M') $(( $(date +%s) - started ))" > "$state" && echo "done" ||
     { echo "failed $(sed -n 's/^step [0-9]* [0-9]* //p' "$state" 2>/dev/null)" > "$state"; echo "failed"; }
     rm -rf "$data/cache"

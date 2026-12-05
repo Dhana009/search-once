@@ -5,7 +5,7 @@ Command:
 
 It checks the brief first (an unapproved brief is refused and logged, and nothing starts), then runs Claude Code
 headless with this plugin, the coordinator's model and effort from the settings, and only the tools the settings allow
-(the logged-in browser's tools only when browser_login is on). The run itself writes its run log; this script's own
+(the logged-in browser's tools only when the Browser setting is BrowserOS neo). The run itself writes its run log; this script's own
 output goes to <research_root>/run-output-<date-time>.log. Exit 0 only when the run's own log ends "done"; 1 when
 refused; 3 when Claude ended but the run left no log or ended "stopped" (logged in <research_root>/run-log.md, so a
 scheduler or notifier sees a run that did nothing); 124 when stopped at timer.timeout_minutes; else Claude's exit code.
@@ -65,7 +65,7 @@ def command(topic: str, report: str, brief_path: str, by: str) -> list:
         for name, value in swap.items():
             tool = tool.replace(name, value)
         tools.append(tool)
-    tools += list(timer["browser_tools"]) if values["browser_login"] else []
+    tools += list(timer["browser_tools"]) if values["browser"] == "neo" else []
     return [timer["claude_command"], "-p", PROMPT.format(by=by, topic=topic, report=report, brief=brief_path,
                                                    plugin=plugin, python=python),
             "--max-budget-usd", str(budget(values, brief_path)),

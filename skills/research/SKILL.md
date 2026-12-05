@@ -83,7 +83,7 @@ source you will read, one command each:
 `"<python>" "<plugin>/scripts/save.py" <topic> <link> --kind <paper|web|video|github|book> --name <short-name> --title … --author … --who <independent|vendor|user report> --page-date … --log <run log>`
 
 It reuses a fresh saved copy, refuses bad addresses and prints `saved`, `reused` or `blocked`. On a timer or program run
-add `--no-person`. Exit 3 means the page needs the logged-in browser (`browser_login` on) and a person is there: confirm the profile
+add `--no-person`. Exit 3 means the page needs the logged-in browser (the Browser switch is BrowserOS neo) and a person is there: confirm the profile
 with them, open it in BrowserOS neo, save it with `<plugin>/scripts/neo_save.py` into the topic's kind folder, and register it with
 `save.py <topic> <link> --kind <kind> --from-file <that file> --private`. A timer or program run never uses the logged-in
 browser (a page could steer it on the person's accounts): it notes the page as skipped. Stop at the depth's

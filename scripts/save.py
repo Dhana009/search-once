@@ -6,9 +6,11 @@ Command (from any folder; <topic> is a folder under the research_root setting):
       [--log <run log>] [--no-person] [--from-file <saved file> --private]
 
 In order: look for the link in every topic's source index and reuse a fresh copy (R6); check the address (R16); fetch
-with the free tool for the kind; check the page is real; write the index row with fingerprints, licence and Private.
+with the free tool for the kind; check the page is real (a web page that is not: open it in Obscura, the browser the
+plugin installs, when the Browser setting is Obscura); write the index row with fingerprints, licence and Private.
 Prints one line: "saved <file>", "reused <file>", or "blocked <why>". Exit 0 for saved or reused, 1 for blocked or
-refused, 3 when the page needs the logged-in browser (logins on; with --no-person the saved profile is used).
+refused, 3 when the page needs the logged-in browser (Browser set to BrowserOS neo; with --no-person the saved
+profile is used).
 
 Only this script fetches. It never changes a saved file (R5); a stale source gets a new, dated copy.
 """
@@ -27,6 +29,7 @@ import sys
 import tempfile
 import urllib.parse
 
+import browser_page
 import pdf_text
 import settings
 from prepare import table_rows, column
@@ -338,15 +341,25 @@ def save(topic: str, link: str, kind: str, name: str = "", meta: dict = None, lo
     ok = FETCHERS[kind](link, target)
     text = target.read_text(encoding="utf-8", errors="replace") if target.is_file() else ""
     why = "the fetch failed" if not ok else is_real(text)
+    browser = settings.load()["browser"]
+    if why and kind == "web" and browser == "obscura":
+        # The usual saver got no real text: the page may appear only after its own code runs. Open it in Obscura.
+        target.unlink(missing_ok=True)
+        if browser_page.fetch(link, target):
+            text = target.read_text(encoding="utf-8", errors="replace")
+            why = is_real(text)
     if why:
         for leftover in (target, pdf, layout):  # none of them existed before this run (checked above)
             if kind == "paper" or leftover == target:
                 leftover.unlink(missing_ok=True)
-        if settings.load()["browser_login"]:
+        if browser == "neo":
             return 3, f"blocked {why}; open it in the logged-in browser" + ("" if person else " (no person: saved profile)")
         row.update({"File": f"blocked: {why}", "Licence": "unknown"})
         add_row(index, row)
-        return 1, f"blocked {why}"
+        hint = ("" if kind != "web" else "; if it needs a login, BrowserOS neo can read it (set Browser to BrowserOS neo; "
+                "/search-once:setup helps set it up)")
+        missing = "" if kind != "web" or browser_page.program() else "; Obscura is not installed (/search-once:setup)"
+        return 1, f"blocked {why}{missing}{hint}"
     row["Fingerprint"] = fingerprint(target)
     if kind == "paper" and layout.is_file():
         row["Layout"], row["Layout fingerprint"] = layout.name, fingerprint(layout)

@@ -1,5 +1,5 @@
 {
-  "_about": "Every value search-once uses that may change. Defaults ship here; a person overrides any of them in their own file (settings.py: SEARCH_ONCE_SETTINGS, else ~/.config/search-once/settings.json). Keys never go here: a paid service names the environment variable that holds its key.",
+  "_about": "Every value search-once uses that may change. Defaults ship here; a person overrides any of them in their own file (settings.py: SEARCH_ONCE_SETTINGS, else ~/.config/search-once/settings.json). Keys never go here: a paid service names the environment variable that holds its key. Three values are also switches on plugboard's Home (plugin.json userConfig: Depth, Daily token cap, Browser); settings.py lays a value set there over these defaults, and the person's own file over both. browser: obscura (a page the usual saver cannot read is opened in Obscura) or neo (it goes to BrowserOS neo, the logged-in browser).",
   "research_root": "research",
   "depths": {
     "light": {
@@ -42,7 +42,7 @@
       "effort": "medium"
     }
   },
-  "browser_login": false,
+  "browser": "obscura",
   "adapters_take_private": false,
   "paid_services": {},
   "stale_after_days": {
@@ -139,7 +139,7 @@
   },
   "reading_share": 0.7,
   "timer": {
-    "_about": "What a run with nobody watching may do; the coordinator reads untrusted pages, so this is kept narrow. {python} and {plugin} are the plugin's own Python (run.py's) and folder with \"/\" on every system, quoted in Bash rules because they can hold spaces; {research_rule}, {plugin_rule} and {brief_rule} are those paths as permission rules write them (\"//\" then the path; on Windows \"//c/…\"), {brief} the approved brief: Read reaches only the research folder, the brief and the plugin folder, Write and Edit only the research folder (a planted line cannot make a run read ~/.ssh and send it out in a link). Grep and Glob are not allowed at all: they read file contents or names with no path limit, and the coordinator does not need them. Skill is for the research skill only. The search APIs are read by WebFetch of those domains only (no curl: a curl rule cannot stop extra links or flags). setup.py may only check. browser_tools are added only when browser_login is on.",
+    "_about": "What a run with nobody watching may do; the coordinator reads untrusted pages, so this is kept narrow. {python} and {plugin} are the plugin's own Python (run.py's) and folder with \"/\" on every system, quoted in Bash rules because they can hold spaces; {research_rule}, {plugin_rule} and {brief_rule} are those paths as permission rules write them (\"//\" then the path; on Windows \"//c/…\"), {brief} the approved brief: Read reaches only the research folder, the brief and the plugin folder, Write and Edit only the research folder (a planted line cannot make a run read ~/.ssh and send it out in a link). Grep and Glob are not allowed at all: they read file contents or names with no path limit, and the coordinator does not need them. Skill is for the research skill only. The search APIs are read by WebFetch of those domains only (no curl: a curl rule cannot stop extra links or flags). setup.py may only check. browser_tools are added only when browser is neo.",
     "claude_command": "claude",
     "permission_mode": "dontAsk",
     "allowed_tools": [
@@ -186,12 +186,11 @@
     "open_run_minutes": 180
   },
   "hub": {
-    "_about": "What search-once's tab in plugboard's panel lists (scripts/hub_view.py): today's runs, newest first, and the topics' front doors, the most recently changed first.",
-    "runs": 10,
-    "front_doors": 5
+    "_about": "How many recent topics search-once's tab in plugboard's panel lists (scripts/hub_view.py), the most recently changed first.",
+    "topics": 3
   },
   "setup": {
-    "_about": "What scripts/setup.py check looks for in the plugin's own venv (installed by scripts/hook.sh from deps/requirements.lock into ${CLAUDE_PLUGIN_DATA}): programs beside its Python, and modules it imports.",
+    "_about": "What scripts/setup.py check looks for in the plugin's own venv (installed by scripts/hook.sh from deps/requirements.lock into ${CLAUDE_PLUGIN_DATA}): programs beside its Python, modules it imports, system programs, and the browser in the data folder (<data>/obscura).",
     "programs": {
       "scrapling": "turns a web page into clean text before it is saved",
       "agent-reach": "reads GitHub repositories and YouTube captions",
@@ -202,6 +201,9 @@
     },
     "system": {
       "curl": "downloads pages and PDFs and asks the search APIs"
+    },
+    "browser": {
+      "obscura": "opens a page the usual reader cannot read (one that appears only after its own code runs)"
     }
   },
   "pdf": {

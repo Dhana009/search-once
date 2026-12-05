@@ -34,7 +34,7 @@ const ORDER = 70
 // How often install.state is read while an install may still end in this session.
 const POLL_MS = 15_000
 // hook.sh's steps (STEPS there).
-const STEPS = 3
+const STEPS = 4
 
 /** Where the install stands, as hook.sh's report says it. */
 type Install =
@@ -43,19 +43,11 @@ type Install =
   | { kind: 'ready'; when?: string; seconds?: number }
   | { kind: 'failed'; what: string }
 
-/** One run started today, as hub_view.py prints it. */
-interface Run {
-  topic: string
-  run: string
-  state: string
-  tokens: number
-}
-
 /** What hub_view.py prints. */
 interface View {
-  research_root: string
-  today: { tokens: number; cap: number; runs: Run[] }
-  front_doors: { topic: string; run: string; path: string }[]
+  today: { tokens: number; cap: number; runs: number }
+  latest: { topic: string; report: string; state: string; started: string; tokens: number } | null
+  topics: string[]
 }
 
 /** What the tab draws: the install, and the view once the tools are there (or why it could not be read). */
@@ -103,7 +95,10 @@ async function readInstall($: EngineInterface): Promise<Install> {
   const installedLock = await readText($, `${data}/requirements.lock`)
   // Ready as hook.sh's ready(): the plugin's Python is there and the installed lock is this version's. An install
   // made before install.state existed (0.2.0) has no done line and is still ready.
-  if (lock !== undefined && lock === installedLock && (await pluginPython($, data)) !== undefined) {
+  const obscuraWanted = /^version (\S+)$/m.exec((await readText($, `${$.plugin.root}/deps/obscura.txt`)) ?? '')?.[1]
+  const obscuraHas = ((await readText($, `${data}/obscura/version`)) ?? '').trim()
+  if (lock !== undefined && lock === installedLock && obscuraWanted !== undefined && obscuraHas === obscuraWanted
+      && (await pluginPython($, data)) !== undefined) {
     const done = /^done (\S+ \S+) (\d+)$/.exec(state)
     return done === null ? { kind: 'ready' } : { kind: 'ready', when: done[1] ?? '', seconds: Number(done[2]) }
   }
@@ -162,46 +157,49 @@ async function refresh($: EngineInterface): Promise<void> {
   $.ui.invalidate('ui.render')
 }
 
-/** The install's line on the tab. */
-function installLine(install: Install, nowS: number): string {
+/** The state at the top right of the tab, in a word or two. */
+function stateWord(install: Install): string {
   switch (install.kind) {
     case 'ready':
-      return install.when === undefined
-        ? 'Ready: its tools are installed.'
-        : `Ready: its tools are installed (${install.when}, in ${install.seconds ?? 0} s).`
+      return '● Ready'
     case 'installing':
-      return install.step === 0
-        ? 'Installing its tools: starting.'
-        : `Installing its tools: step ${install.step} of ${STEPS}, ${install.what}, for ${Math.max(0, nowS - install.sinceS)} s so far.`
+      return install.step === 0 ? 'Installing' : `Installing ${install.step}/${STEPS}`
     case 'failed':
-      return `Installing its tools failed at: ${install.what}. Type /search-once:setup to see why and fix it.`
+      return 'Failed'
     default:
-      return 'Not installed yet: it installs by itself at the next session, or now with /search-once:setup.'
+      return 'Not installed'
   }
 }
 
-/** A token count as people read it: 366k, 2.7M. */
+/** A dim line under the state when it needs one: the step, or what to do. */
+function stateNote(install: Install, nowS: number): string | undefined {
+  switch (install.kind) {
+    case 'installing':
+      return install.step === 0 ? 'starting…' : `${install.what} · ${Math.max(0, nowS - install.sinceS)} s`
+    case 'failed':
+      return `at ${install.what} · /search-once:setup`
+    case 'none':
+      return 'installs at the next session · /search-once:setup'
+    default:
+      return undefined
+  }
+}
+
+/** A token count as people read it: 366k, 2.7M, 6M. */
 function tokens(count: number): string {
-  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`
+  if (count >= 1_000_000) return `${Number((count / 1_000_000).toFixed(1))}M`
   if (count >= 1_000) return `${Math.round(count / 1_000)}k`
   return String(count)
 }
 
-/** A run's name as the narrow panel shows it: runlog.py names it <report>-<YYYYMMDD>-<HHMMSS>; today's needs only the time. */
-function runName(run: string): string {
-  const named = /^(.*)-\d{8}-(\d{2})(\d{2})\d{2}$/.exec(run)
-  return named === null ? run : `${named[2]}:${named[3]} ${named[1]}`
-}
-
-/** The lines below the install line: today's runs, then the front doors, inside the research folder. */
-function viewLines(view: View): { today: string; runs: string[]; root: string; doors: string[] } {
-  const { today } = view
-  const root = view.research_root.replace(/\/+$/, '')
+/** The tab's lines from hub_view.py's view (decision 0018: one line per thing, no file paths). */
+function viewLines(view: View): { today: string; latest?: [string, string]; topics: string[] } {
+  const { today, latest } = view
+  const time = latest === null ? '' : (/T(\d{2}:\d{2})/.exec(latest.started)?.[1] ?? '')
   return {
-    today: `Today: ${tokens(today.tokens)} of ${tokens(today.cap)} tokens · ${today.runs.length} run${today.runs.length === 1 ? '' : 's'}`,
-    runs: today.runs.map(run => `${runName(run.run)} (${run.topic}) · ${run.state} · ${tokens(run.tokens)}`),
-    root: `In ${root}:`,
-    doors: view.front_doors.map(door => (door.path.startsWith(`${root}/`) ? door.path.slice(root.length + 1) : door.path)),
+    today: `Today    ${tokens(today.tokens)} of ${tokens(today.cap)} tokens · ${today.runs} run${today.runs === 1 ? '' : 's'}`,
+    latest: latest === null ? undefined : [`Latest   ${latest.report}`, `         ${latest.state} · ${time} · ${tokens(latest.tokens)}`],
+    topics: view.topics,
   }
 }
 
@@ -265,20 +263,26 @@ export const register: Register = (on) => {
     }
     const nowS = Math.floor((await $.clock.now()) / 1000)
     const lines = data.view === undefined ? undefined : viewLines(data.view)
+    const note = stateNote(data.install, nowS)
     return (
       <Box flexDirection="column">
         {hubTabBelow(await next(e))}
         <Box key="search-once-tab" flexDirection="column">
-          <Text bold>Install</Text>
-          <Text>{installLine(data.install, nowS)}</Text>
+          <Box flexDirection="row" justifyContent="space-between">
+            <Text bold>search-once</Text>
+            <Text color={data.install.kind === 'ready' ? 'green' : data.install.kind === 'failed' ? 'red' : 'yellow'}>{stateWord(data.install)}</Text>
+          </Box>
+          {note !== undefined && <Text dimColor>{note}</Text>}
           {data.viewError !== undefined && <Text dimColor>{`Runs not read: ${data.viewError}`}</Text>}
-          {lines !== undefined && <Text bold>{lines.today}</Text>}
-          {lines?.runs.map(line => <Text key={`run-${line}`}>{line}</Text>)}
-          {lines !== undefined && <Text bold>Front doors</Text>}
-          {lines !== undefined && lines.doors.length === 0 && <Text dimColor>No finished run yet.</Text>}
-          {lines !== undefined && lines.doors.length > 0 && <Text dimColor>{lines.root}</Text>}
-          {lines?.doors.map(path => <Text key={`door-${path}`}>{path}</Text>)}
-          <Text dimColor>Ask for research to start a run · /search-once:setup checks the install</Text>
+          {lines !== undefined && <Text> </Text>}
+          {lines !== undefined && <Text>{lines.today}</Text>}
+          {lines?.latest?.map(line => <Text key={`latest-${line}`}>{line}</Text>)}
+          {lines !== undefined && lines.topics.length > 0 && <Text> </Text>}
+          {lines !== undefined && lines.topics.length > 0 && <Text bold>Recent research</Text>}
+          {lines?.topics.map(topic => <Text key={`topic-${topic}`}>{`  ${topic}`}</Text>)}
+          <Text> </Text>
+          <Text dimColor>Ask for research to start ·</Text>
+          <Text dimColor>/search-once:setup to check</Text>
         </Box>
       </Box>
     )

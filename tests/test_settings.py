@@ -32,7 +32,7 @@ class SettingsTest(unittest.TestCase):
         # Guards: a fresh install that needs a login, a paid service or Opus
         # (requirements R12; the owner: "Sonet medium is enough").
         values = settings.load()
-        self.assertFalse(values["browser_login"])
+        self.assertEqual(values["browser"], "obscura")  # no logged-in browser unless the person picks it
         self.assertEqual(values["paid_services"], {})
         for role in values["models"].values():
             self.assertEqual((role["model"], role["effort"]), ("sonnet", "medium"))
@@ -46,6 +46,23 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(values["research_root"], "notes/research")
         self.assertEqual(values["depths"]["light"]["rounds"], 2)
         self.assertEqual(values["depths"]["light"]["sources"], 10)
+
+    def test_the_home_switches_reach_the_settings_and_the_persons_file_wins(self):
+        # Guards: a switch on plugboard's Home that does nothing, or one that silently undoes the person's own file.
+        data = pathlib.Path(self.folder.name) / "data"
+        data.mkdir()
+        (data / ".search-once").touch()
+        (data / settings.HOME_FILE).write_text(json.dumps(
+            {"depth": "light", "daily_token_cap": "3", "browser": "BrowserOS neo"}))
+        os.environ["CLAUDE_PLUGIN_DATA"] = str(data)
+        try:
+            values = settings.load()
+            self.assertEqual((values["default_depth"], values["daily_cap_tokens"], values["browser"]),
+                             ("light", 3_000_000, "neo"))
+            self.own.write_text(json.dumps({"default_depth": "deep"}))
+            self.assertEqual(settings.load()["default_depth"], "deep")
+        finally:
+            os.environ.pop("CLAUDE_PLUGIN_DATA")
 
     def test_a_key_in_settings_stops_the_plugin(self):
         # Guards: a secret key kept in a settings file that gets shared.
