@@ -10,8 +10,9 @@ your settings name (`research/` by default, inside the folder you start the run 
 **Free tools, not free to run.** It uses free tools on your machine, but a run spends your Claude usage: up to 1M (light),
 2.5M (medium, the default) or 5M (deep) tokens per run and 6M a day, set in your settings. These caps count the
 helpers' tokens only. The coordinator's own searching and reading is on top, is not capped and is not yet measured, so any
-run can spend more than its cap by an unknown amount. A run you start in chat has no time limit; a timer run (`run.py`)
-stops at 180 minutes. Budget with that in mind. Logging in through a browser and paid services are off until you turn them on in your own settings file.
+run can spend more than its cap by an unknown amount. A run started by a timer (`run.py`) also has a hard dollar stop
+that counts everything, the coordinator included: $3 light, $7.50 medium, $15 deep (`timer.max_budget_usd`), and it
+stops at 180 minutes. A run you start in chat has neither, so watch it. Budget with that in mind. Logging in through a browser and paid services are off until you turn them on in your own settings file.
 
 ## Install
 

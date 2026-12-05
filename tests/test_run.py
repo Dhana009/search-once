@@ -98,6 +98,14 @@ class RunTest(unittest.TestCase):
         self.assertIn(f"Read({run.rule_path(self.brief.resolve())})", tools)
         self.assertIn("Skill(search-once:research)", tools)
 
+    def test_a_timer_run_has_a_hard_dollar_stop_for_its_depth(self):
+        # Guards: a timer run spending past its limit because the coordinator's own tokens are not counted.
+        run.start("t", "r", str(self.brief))
+        args = json.loads(self.args.read_text(encoding="utf-8"))
+        depth = run.runlog.brief_depth(self.brief.read_text(encoding="utf-8")) or "medium"
+        caps = settings.load()["timer"]["max_budget_usd"]
+        self.assertEqual(float(args[args.index("--max-budget-usd") + 1]), caps.get(depth, caps["medium"]))
+
     def test_windows_paths_are_written_as_rules(self):
         # Guards: a Windows timer run whose path rules never match, so every write is refused.
         if os.name == "nt":

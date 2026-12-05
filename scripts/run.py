@@ -40,6 +40,16 @@ def rule_path(path) -> str:
     return "/" + posix
 
 
+def budget(values: dict, brief_path: str) -> float:
+    """The run's hard dollar stop (timer.max_budget_usd) for the brief's depth, else the default depth's."""
+    try:
+        depth = runlog.brief_depth(pathlib.Path(brief_path).read_text(encoding="utf-8"))
+    except OSError:
+        depth = ""
+    caps = values["timer"]["max_budget_usd"]
+    return caps.get(depth or values["default_depth"], caps[values["default_depth"]])
+
+
 def command(topic: str, report: str, brief_path: str, by: str) -> list:
     """The headless Claude Code command for one run."""
     values = settings.load()
@@ -58,6 +68,7 @@ def command(topic: str, report: str, brief_path: str, by: str) -> list:
     tools += list(timer["browser_tools"]) if values["browser_login"] else []
     return [timer["claude_command"], "-p", PROMPT.format(by=by, topic=topic, report=report, brief=brief_path,
                                                    plugin=plugin, python=python),
+            "--max-budget-usd", str(budget(values, brief_path)),
             "--model", values["models"]["coordinator"]["model"],
             "--effort", values["models"]["coordinator"]["effort"], "--permission-mode", timer["permission_mode"],
             "--allowedTools", ",".join(tools)]

@@ -165,7 +165,13 @@
     "browser_tools": [
       "mcp__browseros-neo__*"
     ],
-    "timeout_minutes": 180
+    "timeout_minutes": 180,
+    "max_budget_usd": {
+      "_about": "A hard stop for a run with nobody watching: Claude Code's --max-budget-usd, which counts everything the run spends, the coordinator included (the token ceilings count only the workers). Set from each depth's token_ceiling at about $3 per million tokens: Claude Sonnet 5.5 is $2 per million input and $10 per million output (Anthropic's model table, cached 2026-11-03), so this allows some output. A guess to settle with measured runs.",
+      "light": 3,
+      "medium": 7.5,
+      "deep": 15
+    }
   },
   "search_proof": {
     "_about": "Search calls a hook writes into every open run log, so runlog.py end can see that searches happened (not only the agent's notes). A Bash command counts as a search when it holds one of bash_patterns.",
