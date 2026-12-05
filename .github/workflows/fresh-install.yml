@@ -5,7 +5,7 @@ name: fresh install
 on:
   workflow_dispatch:
   push:
-    paths: [deps/**, scripts/hook.sh, scripts/setup.py, scripts/save.py, scripts/pdf_text.py, scripts/hub_view.py, scripts/browser_page.py, scripts/settings.py, settings/**, .claude-plugin/**, hooks/**, tests/hub*, types/**, .github/workflows/fresh-install.yml]
+    paths: [deps/**, scripts/**, skills/**, tests/**, settings/**, .claude-plugin/**, hooks/**, types/**, .github/workflows/fresh-install.yml]
 jobs:
   install:
     strategy:
@@ -53,6 +53,25 @@ jobs:
         env:
           PYTHONUTF8: "1"  # the tests' own fixtures; the plugin's scripts set UTF-8 themselves
         run: '"$PY" -m unittest discover -s tests'
+      - name: "automations: this system's scheduler entry, a tick with a stand-in automation, and removal"
+        run: |
+          A="$CLAUDE_PLUGIN_ROOT/scripts/automate.py"; S="$CLAUDE_PLUGIN_ROOT/scripts"
+          F=$("$PY" -c "import sys; sys.path.insert(0, sys.argv[1]); import settings; print(settings.automations_folder().as_posix())" "$S")
+          "$PY" "$A" add "$CLAUDE_PLUGIN_ROOT/skills/automations/brief-example-ai-briefing.md"
+          # Switched on a day ago with a trial on record, so a time has passed: tick must start it.
+          "$PY" -c "import sys, datetime; sys.path.insert(0, sys.argv[1]); import store; store.update('ai-briefing', on=True, trial={'run': 'ci'}, switched_on=(datetime.datetime.now() - datetime.timedelta(days=1)).isoformat(timespec='seconds'))" "$S"
+          "$PY" "$A" schedule install
+          "$PY" "$A" schedule status
+          # The entry runs tick at load or logon; run its launcher once too, exactly as the scheduler does.
+          "$PY" "$CLAUDE_PLUGIN_DATA/tick.py"
+          for i in $(seq 1 30); do grep -q "ran ai-briefing" "$F/tick.log" 2>/dev/null && break; sleep 2; done
+          cat "$F/tick.log"; grep -q "ran ai-briefing" "$F/tick.log"
+          # No Claude Code on this machine: the run fails, and says so in one error notice.
+          out=$("$PY" "$A" notices); echo "$out"; echo "$out" | grep -q "search-once.briefing.failed"
+          "$PY" "$A" list
+          "$PY" "$A" schedule remove
+          if "$PY" "$A" schedule status; then exit 1; fi
+          "$PY" "$A" remove ai-briefing
       - name: real saves (web page, PDF)
         run: |
           "$PY" "$CLAUDE_PLUGIN_ROOT/scripts/save.py" smoke https://en.wikipedia.org/wiki/Markdown --kind web --name md --title T --author A --who independent --page-date 2026-12-01 --no-person

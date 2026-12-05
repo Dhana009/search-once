@@ -13,6 +13,7 @@ Each runs with the plugin's own Python: `"${CLAUDE_PLUGIN_DATA}/venv/bin/python"
 | `automate.py` | the front door for automations: `add`, `list`, `check`, `run [--trial]`, `on`, `off`, `remove`, `tick`, `schedule install\|remove\|status`; and, for the run and the hub, `finish`, `tokens`, `notices` |
 | `automation_run.py` | one automation run: checks the brief and the daily cap, runs Claude Code headless with only WebSearch, WebFetch of the brief's web sites and its own two commands (no MCP servers, so never the logged-in browser), a dollar stop from its token ceiling; `finish` ranks in code and writes the briefing, seen.json, the log's end and the notice |
 | `store.py` | where each automation's files live (`<automations folder>/<name>/`) and its `state.json` |
+| `scheduler.py` | the one entry in this system's scheduler that runs `automate.py tick` (launchd agent, Task Scheduler task, systemd user timer, else cron), through a launcher in the plugin's data folder that follows the plugin's current folder |
 | `due.py` | when an automation is due: a time passed since its last run (a missed time runs once) and the next time |
 | `notice.py` | the hub notices a briefing leaves (`notices.json`), each sent once |
 | `automation_brief.py` | reads and checks an automation brief ("automation v1"): its parts as values (criteria, Never with end dates, Bring back, When, Size, Access, Topic), and every problem in plain words |

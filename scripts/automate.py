@@ -197,7 +197,12 @@ def tick(now: datetime.datetime = None) -> int:
                     state = store.state(name)
                     if not state.get("on"):
                         continue
-                    brief = automation_brief.parse(store.brief_path(name).read_text(encoding="utf-8"), moment.date())
+                    text = store.brief_path(name).read_text(encoding="utf-8")
+                    missing = automation_brief.problems(text)
+                    if missing:
+                        _log(f"error {name}: brief not complete: {'; '.join(missing[:2])}")
+                        continue
+                    brief = automation_brief.parse(text, moment.date())
                     since = max(filter(None, [_when(state.get("last_run")), _when(state.get("switched_on"))]),
                                 default=moment)
                     slot = due.due(brief["times"], since, moment)

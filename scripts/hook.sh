@@ -199,6 +199,8 @@ finished() {  # for the background hook: one message when the install ends, show
 
 case "$1" in
   status)
+    # The scheduled tick's launcher (scheduler.py) finds this version's folder here: it changes with each update.
+    [ -n "$data" ] && [ -f "$data/tick.py" ] && printf '%s\n' "$root" > "$data/plugin-root"
     ready && exit 0
     if [ -d "$data/installing" ]; then
       echo "search-once: installing its tools in the background (1 to 3 minutes). Type /search-once:setup to see progress."
