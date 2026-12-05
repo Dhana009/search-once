@@ -24,24 +24,30 @@ const VIEW = {
   front_doors: [{ topic: 'web-tools', run: 'tools-20261205-112703', path: '/r/web-tools/notes/tools-20261205-112703/index.md' }],
 }
 
+/** A path as these stand-ins spell it: Windows hands them over as D:\\data\\…, Mac and Linux as /data/…. */
+function posix(path: string): string {
+  return path.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '')
+}
+
 /** The machine the module sees; `files` and `folders` can change during a test. */
 function standIn(on: On, files: Record<string, string>, folders: Record<string, string[]>, ran: string[][] = []): void {
   on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_DATA: DATA } }))
   on('clock.now', () => ({ value: NOW }))
   on('fs.read', (_$, e) => {
-    if (e.path.endsWith('.claude-plugin/plugin.json')) return { value: '{"version": "0.3.0"}' }
-    if (e.path.endsWith('/deps/requirements.lock')) return { value: LOCK }
-    const text = files[e.path]
-    if (text === undefined) throw new Error(`no such file: ${e.path}`)
+    const path = posix(e.path)
+    if (path.endsWith('.claude-plugin/plugin.json')) return { value: '{"version": "0.3.0"}' }
+    if (path.endsWith('/deps/requirements.lock')) return { value: LOCK }
+    const text = files[path]
+    if (text === undefined) throw new Error(`no such file: ${path}`)
     return { value: text }
   })
   on('fs.list', (_$, e) => {
-    const names = folders[e.path]
+    const names = folders[posix(e.path)]
     if (names === undefined) throw new Error('no such folder')
     return { value: names.map(name => ({ name, kind: 'file' as const, isLink: false, size: 1, mtimeMs: 0 })) }
   })
   on('process.run', (_$, e) => {
-    ran.push([...e.argv])
+    ran.push(e.argv.map(posix))
     return { value: { exitCode: 0, stdout: JSON.stringify(VIEW), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
