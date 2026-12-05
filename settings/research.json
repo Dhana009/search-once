@@ -1,0 +1,200 @@
+{
+  "_about": "Every value search-once uses that may change. Defaults ship here; a person overrides any of them in their own file (settings.py: SEARCH_ONCE_SETTINGS, else ~/.config/search-once/settings.json). Keys never go here: a paid service names the environment variable that holds its key.",
+  "research_root": "research",
+  "depths": {
+    "light": {
+      "rounds": 1,
+      "helpers": 2,
+      "sources": 10,
+      "token_ceiling": 1000000
+    },
+    "medium": {
+      "rounds": 2,
+      "helpers": 4,
+      "sources": 30,
+      "token_ceiling": 2500000
+    },
+    "deep": {
+      "rounds": 4,
+      "helpers": 8,
+      "sources": 70,
+      "token_ceiling": 5000000
+    }
+  },
+  "default_depth": "medium",
+  "tokens_per_source": 65000,
+  "daily_cap_tokens": 6000000,
+  "models": {
+    "helper": {
+      "model": "sonnet",
+      "effort": "medium"
+    },
+    "checker": {
+      "model": "sonnet",
+      "effort": "medium"
+    },
+    "writer": {
+      "model": "sonnet",
+      "effort": "medium"
+    },
+    "coordinator": {
+      "model": "sonnet",
+      "effort": "medium"
+    }
+  },
+  "browser_login": false,
+  "adapters_take_private": false,
+  "paid_services": {},
+  "stale_after_days": {
+    "web": 1,
+    "github": 1,
+    "paper": null,
+    "book": null,
+    "video": null
+  },
+  "audit_size": 30,
+  "blocked_phrases": [
+    "enable javascript",
+    "access denied",
+    "verify you are human",
+    "cookies to continue",
+    "sign in to continue",
+    "403 forbidden",
+    "404 not found"
+  ],
+  "brief": {
+    "template": "skills/research/brief-template.md",
+    "unfilled_marker": "<fill",
+    "questions_part": "Questions",
+    "coins_part": "Must find",
+    "approval_part": "Approval",
+    "depth_part": "Depth",
+    "min_routes_per_question": 3,
+    "coins_min": 3,
+    "coins_max": 7,
+    "last_look_random_picks": 10,
+    "good_example": "skills/research/brief-example-good.md",
+    "bad_example": "skills/research/brief-example-bad.md"
+  },
+  "prepare": {
+    "_about": "The prepare checks: code that checks a finished report against its saved sources. The source is the ultimate truth.",
+    "contract_version": "research-output v2",
+    "start_line": "Start here: notes/{report}/index.md",
+    "notes_folder": "notes",
+    "facts_folder": "facts",
+    "facts_readme": "README.md",
+    "front_door": "index.md",
+    "brief": "brief.md",
+    "topic_readme": "README.md",
+    "sources_folder": "sources",
+    "index_name": "README.md",
+    "not_saved_name": "not-saved.md",
+    "layout_suffix": ".layout",
+    "id_digits": 4,
+    "located": "located",
+    "not_located": "not located",
+    "outside": "outside the question",
+    "not_saved_words": "not saved",
+    "licence_column": "Licence",
+    "file_column": "File",
+    "verdict_column": "Verdict",
+    "useful_verdict": "useful",
+    "ledger_ending": "-ledger.md",
+    "questions_part": "Questions",
+    "no_evidence": "no evidence found",
+    "trust_section": "How far to trust this",
+    "sections_not_checked": [
+      "How far to trust this",
+      "Read next",
+      "Words used here (one line each)"
+    ],
+    "count_line_start": "Counts (written by code):",
+    "sureness_words": [
+      "independent",
+      "vendor",
+      "single",
+      "source",
+      "sources",
+      "user",
+      "users",
+      "preprint",
+      "preprints"
+    ],
+    "fields": [
+      "claim",
+      "words",
+      "before",
+      "after",
+      "file",
+      "lines",
+      "context",
+      "context lines",
+      "page",
+      "answers",
+      "why kept",
+      "found by",
+      "status",
+      "withdrawn"
+    ]
+  },
+  "reading_share": 0.7,
+  "timer": {
+    "_about": "What a run with nobody watching may do; the coordinator reads untrusted pages, so this is kept narrow. {python} and {plugin} are the plugin's own Python (run.py's) and folder with \"/\" on every system, quoted in Bash rules because they can hold spaces; {research_rule}, {plugin_rule} and {brief_rule} are those paths as permission rules write them (\"//\" then the path; on Windows \"//c/…\").py's), quoted because its path can hold spaces, {plugin} the plugin folder, {research_root} the research folder from the settings, {brief} the approved brief: Read reaches only those three and the plugin folder, Write and Edit only the research folder (a planted line cannot make a run read ~/.ssh and send it out in a link). Grep and Glob are not allowed at all: they read file contents or names with no path limit, and the coordinator does not need them. Skill is for the research skill only. The search APIs are read by WebFetch of those domains only (no curl: a curl rule cannot stop extra links or flags). setup.py may only check. browser_tools are added only when browser_login is on.",
+    "claude_command": "claude",
+    "permission_mode": "dontAsk",
+    "allowed_tools": [
+      "Read({research_rule}/**)",
+      "Read({plugin_rule}/**)",
+      "Read({brief_rule})",
+      "Skill(search-once:research)",
+      "Write({research_rule}/**)",
+      "Edit({research_rule}/**)",
+      "Agent",
+      "SendMessage",
+      "WebSearch",
+      "Bash(\"{python}\" \"{plugin}/scripts/save.py\" *)",
+      "Bash(\"{python}\" \"{plugin}/scripts/prepare.py\" *)",
+      "Bash(\"{python}\" \"{plugin}/scripts/runlog.py\" *)",
+      "Bash(\"{python}\" \"{plugin}/scripts/claims.py\" *)",
+      "Bash(\"{python}\" \"{plugin}/scripts/brief.py\" *)",
+      "Bash(\"{python}\" \"{plugin}/scripts/setup.py\" check)",
+      "WebFetch(domain:export.arxiv.org)",
+      "WebFetch(domain:api.openalex.org)",
+      "WebFetch(domain:openlibrary.org)"
+    ],
+    "browser_tools": [
+      "mcp__browseros-neo__*"
+    ],
+    "timeout_minutes": 180
+  },
+  "search_proof": {
+    "_about": "Search calls a hook writes into every open run log, so runlog.py end can see that searches happened (not only the agent's notes). A Bash command counts as a search when it holds one of bash_patterns.",
+    "tools": [
+      "WebSearch"
+    ],
+    "bash_patterns": [
+      "export.arxiv.org/api/query",
+      "api.openalex.org/works",
+      "openlibrary.org/search"
+    ],
+    "open_run_minutes": 180
+  },
+  "setup": {
+    "_about": "What scripts/setup.py check looks for in the plugin's own venv (installed by scripts/hook.sh from deps/requirements.lock into ${CLAUDE_PLUGIN_DATA}): programs beside its Python, and modules it imports.",
+    "programs": {
+      "scrapling": "turns a web page into clean text before it is saved",
+      "agent-reach": "reads GitHub repositories and YouTube captions",
+      "yt-dlp": "YouTube captions when Agent Reach is blocked"
+    },
+    "modules": {
+      "pdfplumber": "turns a PDF into text, once for sentences and once for tables"
+    },
+    "system": {
+      "curl": "downloads pages and PDFs and asks the search APIs"
+    }
+  },
+  "pdf": {
+    "_about": "PDFs are read with pdfplumber (scripts/pdf_text.py); x_tolerance is the gap in points that counts as a space (1 keeps words apart; tested 2026-12-05).",
+    "x_tolerance": 1
+  }
+}

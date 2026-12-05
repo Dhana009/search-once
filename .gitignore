@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+# review state of the person working on the plugin; never shipped
+.fresheyes/

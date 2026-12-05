@@ -1,0 +1,28 @@
+{
+  "name": "search-once",
+  "version": "0.2.0",
+  "description": "Search once, keep it: researches anything the same careful way every time, saves every source it reads, and checks that every claim leads back to the exact sentence. Ships no research; free by default.",
+  "author": {
+    "name": "research plugin authors"
+  },
+  "keywords": [
+    "research",
+    "deep-research",
+    "sources",
+    "search-once"
+  ],
+  "license": "MIT",
+  "repository": "https://github.com/Dhana009/search-once",
+  "network": {
+    "hosts": [
+      "github.com",
+      "release-assets.githubusercontent.com",
+      "objects.githubusercontent.com",
+      "pypi.org",
+      "files.pythonhosted.org",
+      "export.arxiv.org",
+      "api.openalex.org",
+      "openlibrary.org"
+    ]
+  }
+}

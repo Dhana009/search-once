@@ -1,0 +1,60 @@
+# The install hook on a clean machine of each kind: what a new user's first session runs (hooks/hooks.json).
+# Windows runs it in Git Bash, as Claude Code does there. The runners have their own Python, but the hook never uses
+# it: it installs the tested uv and uv's own Python into the data folder.
+name: fresh install
+on:
+  workflow_dispatch:
+  push:
+    paths: [deps/**, scripts/hook.sh, scripts/setup.py, scripts/save.py, scripts/pdf_text.py, hooks/**, .github/workflows/fresh-install.yml]
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: paths as Claude Code gives them
+        run: |
+          root="$GITHUB_WORKSPACE"; tmp="$RUNNER_TEMP"
+          if command -v cygpath >/dev/null; then root=$(cygpath -m "$root"); tmp=$(cygpath -m "$tmp"); fi
+          echo "CLAUDE_PLUGIN_ROOT=$root" >> "$GITHUB_ENV"
+          echo "CLAUDE_PLUGIN_DATA=$tmp/plugins/data/search-once-search-once" >> "$GITHUB_ENV"
+          printf '{"research_root": "%s/research"}' "$tmp" > "$RUNNER_TEMP/own.json"
+          echo "SEARCH_ONCE_SETTINGS=$tmp/own.json" >> "$GITHUB_ENV"
+      - name: the session line before the install
+        run: sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" status
+      - name: the background install
+        run: |
+          start=$(date +%s)
+          sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" install
+          echo "took $(( $(date +%s) - start ))s"
+          cat "$CLAUDE_PLUGIN_DATA/install.log"
+          grep -q '^done' "$CLAUDE_PLUGIN_DATA/install.log"
+      - name: the plugin's own Python
+        run: |
+          py="$CLAUDE_PLUGIN_DATA/venv/bin/python"; [ -x "$py" ] || py="$CLAUDE_PLUGIN_DATA/venv/Scripts/python.exe"
+          echo "PY=$py" >> "$GITHUB_ENV"
+          "$py" --version
+          test -z "$(sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" status)"
+          "$py" "$CLAUDE_PLUGIN_ROOT/scripts/setup.py" check
+      - name: tests
+        env:
+          PYTHONUTF8: "1"  # the tests' own fixtures; the plugin's scripts set UTF-8 themselves
+        run: '"$PY" -m unittest discover -s tests'
+      - name: real saves (web page, PDF)
+        run: |
+          "$PY" "$CLAUDE_PLUGIN_ROOT/scripts/save.py" smoke https://en.wikipedia.org/wiki/Markdown --kind web --name md --title T --author A --who independent --page-date 2026-12-01 --no-person
+          "$PY" "$CLAUDE_PLUGIN_ROOT/scripts/save.py" smoke https://arxiv.org/pdf/1706.03762 --kind paper --name att --title T --author A --who independent --page-date 2017-06-12 --no-person
+          grep -m1 "3.5 days" "$RUNNER_TEMP/research/smoke/sources/papers/att.txt"
+      - name: the write guard
+        run: |
+          out=$(echo '{"agent_type":"search-once:research-helper","tool_input":{"file_path":"'"$HOME"'/.bashrc"}}' | sh "$CLAUDE_PLUGIN_ROOT/scripts/hook.sh" run write_guard.py 2>&1; echo "exit $?")
+          echo "$out"; echo "$out" | grep -q "exit 2"
+      - name: size
+        if: always()
+        run: du -sh "$CLAUDE_PLUGIN_DATA" || true

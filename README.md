@@ -1,0 +1,86 @@
+# search-once
+
+Search once, keep it. A Claude Code plugin (its skill is `search-once:research`) that researches for you the same, careful way every time, whether you ask once or a timer starts
+it. It saves every source before reading it, writes one note per fact with the exact words and where they are, and ends
+each research with a front door (`index.md`) and a report whose every number leads back to its source sentence.
+
+**It is a tool, not knowledge.** It ships no research. Everything it finds is saved on your own machine, in the folder
+your settings name (`research/` by default, inside the folder you start the run from; never inside the plugin). Where you keep or share your research is up to you.
+
+**Free tools, not free to run.** It uses free tools on your machine, but a run spends your Claude usage: up to 1M (light),
+2.5M (medium, the default) or 5M (deep) tokens per run and 6M a day, set in your settings. These caps count the
+helpers' tokens only. The coordinator's own searching and reading is on top, is not capped and is not yet measured, so any
+run can spend more than its cap by an unknown amount. A run you start in chat has no time limit; a timer run (`run.py`)
+stops at 180 minutes. Budget with that in mind. Logging in through a browser and paid services are off until you turn them on in your own settings file.
+
+## Install
+
+In Claude Code:
+
+```
+/plugin marketplace add Dhana009/search-once
+/plugin install search-once@search-once
+```
+
+Then start a new session: the plugin installs its tools in the background (a few minutes, once). Ask for research in
+your own words, for example "research how people turn web pages into clean Markdown, light depth".
+
+## What it needs
+
+Nothing to install by hand: Claude Code, and `curl` and `tar` (every Mac, almost every Linux and Windows 10 or newer
+have them). **On Windows, also Git for Windows** (free, https://git-scm.com/download/win): Claude Code runs plugin hooks
+and its Bash tool in the Git Bash it brings; without it they run in PowerShell, where this plugin cannot install itself.
+Tested on clean Windows, macOS and Linux machines (`.github/workflows/fresh-install.yml`). The
+plugin installs everything else itself, the way Claude Code's plugin docs describe: at the first session after you
+install or update it, a hook installs its tools in the background, in a few minutes, into the plugin's own data folder
+(`~/.claude/plugins/data/…`). Nothing goes into system folders, nothing asks for a password, and uninstalling the
+plugin deletes that folder. Until the install is done, the session shows one line saying so.
+
+| What | What it is for |
+|---|---|
+| uv 0.13.13 | installs the rest (its download is checked by its sha256) |
+| Python 3.12 | runs the plugin's scripts; uv's own copy, so a Mac needs no Command Line Tools |
+| Scrapling 0.5.2 | turns a web page into clean text before it is saved |
+| pdfplumber 0.11.11 | turns a PDF into text twice: sentences, and tables |
+| Agent Reach 1.6.1 | reads GitHub repositories and YouTube captions |
+| yt-dlp 2026.8.19 | YouTube captions when Agent Reach is blocked (the version Agent Reach needs) |
+
+Every package and every one of their dependencies (62 in all) is fixed in `deps/requirements.lock` at an exact
+version with its sha256, and installed with `--require-hashes`: a file that does not match is refused. The install
+takes about 600 MB. No browser is downloaded. `"<python>" "<plugin>/scripts/setup.py" check` says whether everything is
+there, and where the install log is.
+
+Claude Code gives the rest: web search, the helper, checker and writer agents (Sonnet, medium effort), and the plugin's
+hooks. It searches only free public sources: web search, arXiv, OpenAlex, Open Library, GitHub, YouTube. Logging in
+through a browser (BrowserOS neo) and paid services are off until you turn them on in your own settings.
+
+**What it keeps, and where:** saved copies of everything it reads, one checked note per fact, the report, its front
+door and a run log, all in the folder your settings name, on your machine. The plugin itself holds no research and
+nothing about anyone.
+
+## Settings
+
+Defaults are in `settings/research.json`. To change one, put only that value in your own file,
+`~/.config/search-once/settings.json` (or the path in `SEARCH_ONCE_SETTINGS`), for example:
+
+```json
+{"research_root": "notes/research", "default_depth": "light"}
+```
+
+Never put a key in a settings file: a paid service names the environment variable that holds its key, and the plugin
+stops if a settings value looks like a key.
+
+## Folders
+
+| Folder | What lives there |
+|---|---|
+| `.claude-plugin/` | the plugin's name and version |
+| `settings/` | the default settings |
+| `scripts/` | the commands the research run uses, and the hook that installs the tools |
+| `deps/` | what the plugin installs for itself: the lock file with every version and sha256, and the uv release |
+| `skills/` | the research skill (the run, step by step) |
+| `agents/` | the three workers: `research-helper` (fact notes, no web tools), `research-checker` (claim check and audit), `research-writer` (report and front door) |
+| `hooks/` | the background install of the tools, the session line while they are not ready, the search proof written after every real search, and the guard that keeps the workers' writes inside the research folder |
+| `tests/` | one test file per script |
+
+Status: 0.2.0. Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.
