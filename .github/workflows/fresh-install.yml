@@ -5,7 +5,7 @@ name: fresh install
 on:
   workflow_dispatch:
   push:
-    paths: [deps/**, scripts/hook.sh, scripts/setup.py, scripts/save.py, scripts/pdf_text.py, hooks/**, .github/workflows/fresh-install.yml]
+    paths: [deps/**, scripts/hook.sh, scripts/setup.py, scripts/save.py, scripts/pdf_text.py, scripts/hub_view.py, hooks/**, tests/hub*, types/**, .github/workflows/fresh-install.yml]
 jobs:
   install:
     strategy:
@@ -65,3 +65,24 @@ jobs:
       - name: size
         if: always()
         run: du -sh "$CLAUDE_PLUGIN_DATA" || true
+  hub-tab:
+    # The plugboard tab (hooks/hub.tsx) as Claude Code loads it: its tests run in Claude Code's own test kit, with a
+    # stand-in hub and without one, on each kind of machine. No login is needed: nothing calls a model.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Claude Code
+        run: npm install -g @anthropic-ai/claude-code && claude --version
+      - name: validate
+        run: |
+          out=$(claude plugin validate . 2>&1); echo "$out"
+          case "$out" in *"Validation passed"*) ;; *) exit 1 ;; esac
+      - name: the tab's tests
+        run: claude plugin test .

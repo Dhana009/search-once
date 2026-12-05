@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 # review state of the person working on the plugin; never shipped
 .fresheyes/
+# the engine lays these when the plugin loads
+.claude-plugin/types/

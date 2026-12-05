@@ -12,3 +12,5 @@ Run all: `python3 -m unittest discover -s tests` from the plugin folder.
 | `test_claims.py` | the checker's input holds claim, words and context only; new claims and context land and stay located; the audit picks and counts |
 | `test_run.py` | an unapproved brief starts nothing; the timer session is headless Sonnet with only the allowed tools; browser tools only when logins are on |
 | `test_neo_save.py` | a BrowserOS neo output file in either shape becomes clean page text |
+| `test_hub_view.py` | the plugboard tab's data: only today's runs, newest first, with their state and tokens; front doors that exist; an empty view before the first run |
+| `hub.test.tsx` | the plugboard tab and notices (run with `claude plugin test .`), with a stand-in hub (`hub.ts`, plugboard's): the tab on terminal and desktop, the Windows Python path, the install step, one notice when an install ends (success or error), none without plugboard |

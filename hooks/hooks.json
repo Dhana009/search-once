@@ -1,4 +1,8 @@
 {
+  "description": "search-once: install its tools, prove searches, guard writes, and its plugboard tab",
+  "modules": [
+    "./hub.tsx"
+  ],
   "hooks": {
     "PostToolUse": [
       {

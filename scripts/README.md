@@ -16,4 +16,5 @@ Each runs with the plugin's own Python: `"${CLAUDE_PLUGIN_DATA}/venv/bin/python"
 | `search_proof.py` | the PostToolUse hook: writes a "search call" line into each open run after a real search |
 | `hook.sh` | the hooks: installs the tools into the plugin's data folder from `deps/requirements.lock` (sh only, no Python needed), says when they are not ready, and runs `search_proof.py` with the installed Python |
 | `pdf_text.py` | a PDF as two texts (sentences, and layout for tables) with pdfplumber |
+| `hub_view.py` | what search-once's tab in plugboard's panel shows, as JSON: today's runs, their state and tokens against the daily cap, and the newest front doors |
 | `write_guard.py` | the PreToolUse hook: the plugin's workers may write only inside the research folder |

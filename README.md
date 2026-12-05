@@ -35,7 +35,7 @@ have them). **On Windows, also Git for Windows** (free, https://git-scm.com/down
 and its Bash tool in the Git Bash it brings; without it they run in PowerShell, where this plugin cannot install itself.
 Tested on clean Windows, macOS and Linux machines (`.github/workflows/fresh-install.yml`). The
 plugin installs everything else itself, the way Claude Code's plugin docs describe: at the first session after you
-install or update it, a hook installs its tools in the background, in a few minutes, into the plugin's own data folder
+install or update it, a hook installs its tools in the background (1 to 3 minutes, once), into the plugin's own data folder
 (`~/.claude/plugins/data/…`). Nothing goes into system folders, nothing asks for a password, and uninstalling the
 plugin deletes that folder. Until the install is done, the session shows one line saying so.
 
@@ -61,6 +61,13 @@ through a browser (BrowserOS neo) and paid services are off until you turn them 
 door and a run log, all in the folder your settings name, on your machine. The plugin itself holds no research and
 nothing about anyone.
 
+## With plugboard
+
+search-once works on its own. With [plugboard](https://github.com/Dhana009/plugboard) installed, it also has a
+**search-once** tab in plugboard's panel (`/hub`): whether its tools are installed, today's runs and their tokens
+against the daily cap, and the newest front doors. When its background install ends, you get one notice through
+plugboard (on your phone too, when you are away).
+
 ## Settings
 
 Defaults are in `settings/research.json`. To change one, put only that value in your own file,
@@ -83,7 +90,8 @@ stops if a settings value looks like a key.
 | `deps/` | what the plugin installs for itself: the lock file with every version and sha256, and the uv release |
 | `skills/` | the research skill (the run, step by step) |
 | `agents/` | the three workers: `research-helper` (fact notes, no web tools), `research-checker` (claim check and audit), `research-writer` (report and front door) |
-| `hooks/` | the background install of the tools, the session line while they are not ready, the search proof written after every real search, and the guard that keeps the workers' writes inside the research folder |
-| `tests/` | one test file per script |
+| `hooks/` | the background install of the tools, the session line while they are not ready, the search proof written after every real search, the guard that keeps the workers' writes inside the research folder, and the plugboard tab |
+| `types/` | plugboard's hub contract, for the plugboard tab |
+| `tests/` | one test file per script, and the plugboard tab's tests |
 
-Status: 0.2.0. Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.
+Status: 0.3.0. Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.
