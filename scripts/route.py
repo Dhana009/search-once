@@ -89,16 +89,17 @@ def is_video(link: str) -> bool:
     return any(site.startswith(prefix) for prefix in settings.load()["speech"]["video_sites"])
 
 
-def _plain(link: str, target: pathlib.Path) -> str:
+def _plain(link: str, target: pathlib.Path, paid: bool = True) -> str:
     """Step 1: why a plain read gave no real text, or "" when target holds it. A video's plain read is its captions,
-    else its speech transcribed on this computer, counted against the run's minutes (a ledger in the run folder)."""
+    else its speech transcribed on this computer, counted against the run's minutes (a ledger in the run folder;
+    a check, which has no run folder, keeps no ledger)."""
     problem = save.address_problem(link, [])
     if problem:
         return problem
     if is_video(link):
         save.NOTE = ""
         try:
-            ok = save.fetch_video(link, target, target.parent.parent / speech.LEDGER)
+            ok = save.fetch_video(link, target, target.parent.parent / speech.LEDGER if paid else None)
         except Exception as error:  # noqa: BLE001 - one video must not stop the other sources
             return f"the read failed ({error.__class__.__name__})"
         return save.is_real(target.read_text(encoding="utf-8", errors="replace")) if ok else (
@@ -132,7 +133,7 @@ def try_step(step: str, row: dict, target: pathlib.Path, may_neo: bool, who: str
         # Its free read gives only a sign-in page, which can pass for real text (linkedin.com did, 2026-12-06).
         return "this site shows its content only to a signed-in person"
     if step == "web":
-        return _plain(link, target)
+        return _plain(link, target, paid)
     if step == "obscura":
         return _obscura(link, target)
     if step == "neo":

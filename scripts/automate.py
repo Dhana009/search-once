@@ -210,6 +210,7 @@ def tick(now: datetime.datetime = None) -> int:
         try:
             for name in store.names():
                 moment = now or datetime.datetime.now()
+                started = False
                 try:
                     # Still alive: each automation can run up to the time limit, so the lock's age restarts here.
                     os.utime(settings.automations_folder() / LOCK)
@@ -228,10 +229,17 @@ def tick(now: datetime.datetime = None) -> int:
                     if slot is None:
                         continue
                     _log(f"run {name} for {slot.strftime('%Y-%m-%d %H:%M')}")
+                    started = True
                     code = automation_run.start(name, by="timer")
                     _log(f"ran {name}: exit {code}")
-                except Exception:  # noqa: BLE001 - one broken automation must not stop the others
+                except Exception as error:  # noqa: BLE001 - one broken automation must not stop the others
                     _log(f"error {name}: " + traceback.format_exc().strip().splitlines()[-1])
+                    if started:  # a run began: move last_run forward, or this slot stays due and every tick pays again
+                        try:
+                            automation_run._fail(name, f"the run broke ({error.__class__.__name__}: {error})",
+                                                 "Its run log says more; try automate.py run " + name)
+                        except Exception:  # noqa: BLE001 - even the record failed: log it, go on to the next
+                            _log(f"error {name}: could not record the failure")
         finally:
             (settings.automations_folder() / LOCK).unlink(missing_ok=True)
     except Exception:  # noqa: BLE001 - tick never fails the scheduler

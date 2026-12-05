@@ -8,7 +8,7 @@ What is in this file:
 - automations_folder: where the automations live (setting automations.folder, from the person's home folder).
 
 Why: every value that may change lives in one place (requirements R14); a person changes a value in their own file,
-never in the plugin. Keys never go in either file: a paid service names the environment variable holding its key
+never in the plugin. Keys never go in either file: the Apify key lives alone in ~/.config/search-once/apify-key.txt
 (requirements R14, run.md section 6), and load refuses a value shaped like a key.
 """
 
@@ -113,5 +113,5 @@ def load() -> dict:
     if own.is_file():
         settings = _merge(settings, json.loads(own.read_text(encoding="utf-8")))
     if key_shaped(settings):
-        raise ValueError("a settings value looks like a key; keep keys in the environment")
+        raise ValueError("a settings value looks like a key; keep keys in apify-key.txt")
     return settings

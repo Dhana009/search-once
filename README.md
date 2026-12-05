@@ -109,8 +109,9 @@ Defaults are in `settings/research.json`. To change one, put only that value in 
 {"research_root": "notes/research", "default_depth": "light"}
 ```
 
-Never put a key in a settings file: a paid service names the environment variable that holds its key, and the plugin
-stops if a settings value looks like a key.
+Never put a key in a settings file. The one paid service, Apify, reads its key from one file,
+`~/.config/search-once/apify-key.txt` (the key alone on one line), and the plugin stops if a settings value looks like
+a key.
 
 ## Folders
 

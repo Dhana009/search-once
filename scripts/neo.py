@@ -3,7 +3,7 @@
 An automation whose Access names neo gets, for that run only: an --mcp-config with neo alone (with
 --strict-mcp-config), only neo's reading tools in --allowedTools (open a tab, go to a page, read, snapshot,
 screenshot; never click, type, fill or run page code), and the site guard (neo_guard.py), which refuses neo going to
-any site not named in the brief's Access.
+any site not named in the brief's Access, and any tab the run did not open itself (owned).
 
 What is in this file:
 - server: neo's entry in the person's Claude Code MCP settings (<config>/.claude.json, user scope), or None.
@@ -16,7 +16,9 @@ What is in this file:
 import json
 import os
 import pathlib
+import re
 import socket
+import tempfile
 import urllib.parse
 
 import login_folder
@@ -76,6 +78,16 @@ def mcp_config(run_folder: pathlib.Path) -> pathlib.Path:
     path.write_text(json.dumps({"mcpServers": {_values()["server"]: server()}}, indent=1) + "\n", encoding="utf-8",
                     newline="\n")
     return path
+
+
+def owned(call: dict, add: bool = False) -> list:
+    """Page ids (text) of the tabs this session's run opened; add=True first records the one in this call's answer."""
+    path = pathlib.Path(tempfile.gettempdir()) / ("search-once-neo-" + re.sub(r"\W", "_", str(call.get("session_id"))))
+    ids = path.read_text(encoding="utf-8").split() if path.exists() else []
+    found = re.search(r"(?i)\b(?:page|tab)[ _-]?(?:id)?\W{1,6}(\d+)", json.dumps(call.get("tool_response")))
+    if add and found:
+        path.write_text(" ".join(ids + [found.group(1)]), encoding="utf-8")
+    return ids
 
 
 def prefix() -> str:

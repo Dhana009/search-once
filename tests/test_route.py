@@ -49,7 +49,7 @@ class RouteTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def reader(self, step):
-        def read(link, target):
+        def read(link, target, *_):
             self.tried.append((step, link))
             if link in self.works.get(step, ()):
                 target.write_text("real text", encoding="utf-8")

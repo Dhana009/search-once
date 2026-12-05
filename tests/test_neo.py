@@ -28,7 +28,7 @@ BRIEF = {"access": [{"source": "X", "link": "https://x.com/home", "way": "neo", 
 
 
 def call(tool, **given):
-    return {"tool_name": "mcp__browseros-neo__" + tool, "tool_input": given}
+    return {"tool_name": "mcp__browseros-neo__" + tool, "tool_input": given, "session_id": "s1"}
 
 
 class NeoTest(unittest.TestCase):
@@ -36,6 +36,8 @@ class NeoTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.here = pathlib.Path(self.tmp.name)
+        tempfile.tempdir = self.tmp.name  # the run's own-tab record goes here, not into the real temp folder
+        self.addCleanup(setattr, tempfile, "tempdir", None)
         os.environ["CLAUDE_CONFIG_DIR"] = str(self.here / "claude")
         os.environ["CLAUDE_PLUGIN_DATA"] = str(self.here / "data")
         own = self.here / "own.json"
@@ -66,8 +68,13 @@ class NeoTest(unittest.TestCase):
         with unittest.mock.patch.object(sys, "stdin", io.StringIO(json.dumps(one))), contextlib.redirect_stderr(err):
             return neo_guard.main(), err.getvalue()
 
+    def opened(self):
+        """The run's tabs-new call answered with page 1, as the PostToolUse hook sees it: page 1 is then the run's own."""
+        self.guard({**call("tabs", action="new"), "hook_event_name": "PostToolUse", "tool_response": {"text": "Page ID: 1"}})
+
     def test_the_guard_lets_a_run_read_only_the_sites_its_brief_names(self):
         # Guards: a planted line in a page sending the signed-in browser to another site (decision 6).
+        self.opened()
         self.assertEqual(self.guard(call("navigate", page=1, url="https://x.com/home"))[0], 0)
         self.assertEqual(self.guard(call("tabs", action="new", url="https://news.x.ai/a"))[0], 0)  # a subdomain
         code, why = self.guard(call("navigate", page=1, url="https://evil.example/steal"))
@@ -82,7 +89,13 @@ class NeoTest(unittest.TestCase):
             with self.subTest(tool=tool):
                 self.assertEqual(self.guard(call(tool, page=1))[0], 2)
         self.assertEqual(self.guard(call("tabs", action="close", page=3))[0], 2)
+        self.opened()
         self.assertEqual(self.guard(call("snapshot", page=1))[0], 0)
+        # Also guards: loading a page in, or reading, the person's own tabs (mail, banking, unsaved work).
+        for tool in ("navigate", "read", "snapshot", "screenshot"):
+            self.assertEqual(self.guard(call(tool, page=2, url="https://x.com/home"))[0], 2)  # the person's tab
+            self.assertEqual(self.guard(call(tool))[0], 2)  # no page named
+        self.assertEqual(self.guard(call("tabs", action="list"))[0], 2)
 
     def test_the_guard_leaves_a_persons_own_session_alone(self):
         # Guards: the person's own neo work (no automation) refused by a guard meant for unwatched runs.
