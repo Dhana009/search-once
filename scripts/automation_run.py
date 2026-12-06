@@ -25,6 +25,7 @@ import uuid
 import automation_brief
 import briefing
 import login_folder
+import message_style
 import neo
 import notice
 import rank
@@ -194,14 +195,9 @@ def finish(name: str, run: str, now: datetime.datetime = None) -> int:
     if not trial:  # a trial sends nothing, so it must not mark items as sent
         briefing.add_seen(folder, [item["link"] for item in ranked["picks"]], now.date())
     if picks and not trial:
-        # One message for the header, then one per pick (summary and link): the person replies to a single item, and
-        # relay files that reply under the notice it answers.
-        notice.queue("success", f"{name}: {picks} pick{'' if picks == 1 else 's'}",
-                     "Reply to any message below to comment on that item.", notice.RESULT, path.as_posix())
-        for number, item in enumerate(ranked["picks"], 1):
-            say = " ".join(str(item.get("line", "")).split())
-            why = " ".join(str(item.get("reason", "")).split())
-            notice.queue("success", f"{number}/{picks} {say}", f"{item['link']}\n{why}".strip(), notice.RESULT, item["link"])
+        # The messages in the style the brief picks (items: one per pick, so a reply comments on one item).
+        for one in message_style.compose(brief["style"], name, ranked["picks"], path.as_posix()):
+            notice.queue("success", one["title"], one["body"], notice.RESULT, one["url"])
     _end_log(name, run, "done", f"{picks} picks, {len(ranked['also'])} also seen", spent)
     changes = {"last_run": now.isoformat(timespec="seconds"), "last_result": f"done: {picks} picks",
                "last_briefing": path.as_posix(), "last_run_id": run,

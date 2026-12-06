@@ -41,6 +41,10 @@ Reweight, replace or add rows with the person.
 
 Optional. Hosts whose new posts are always listed, even under the minimum score and the count (one per line, "- anthropic.com"; a host and path start such as "github.com/anthropics" also works). Leave the part out when nothing needs it.
 
+## Message style
+
+Optional. How the briefing reaches the phone: "items" (a header, then one message per pick with its summary and link, so you can reply to a single item; the default), "digest" (one message grouped by kind, each with its summary and link) or "headlines" (one message, a numbered line and link each). Leave the part out for the default.
+
 ## Bring back
 
 Count: 5
