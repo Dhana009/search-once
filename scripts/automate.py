@@ -9,6 +9,7 @@ Commands ("<python>" "<plugin>/scripts/automate.py" ...):
                         named. A change that costs more is refused unless the summary says so. The same brief again
                         changes nothing.
   list                  each automation: on or off, next run, last run and its result
+  show <name>           (search-once:automation-feedback) where its brief is, its last briefings, its agreed changes
   check <name>          reaches each source in Access once by its route (route.py; Apify: key and budget only, no paid
                         run); names each source no route can read, and why
   run <name> [--trial]  runs it once now; a trial's briefing is shown to the person before "on"
@@ -168,6 +169,25 @@ def list_all(now: datetime.datetime) -> int:
     return 0
 
 
+def show(name: str, last: int = 3) -> int:
+    """What a talk about one automation reads: the brief's path, its last briefings (newest first), its changes."""
+    state = store.state(name)
+    brief = automation_brief.parse(store.brief_path(name).read_text(encoding="utf-8"))
+    root = pathlib.Path(state.get("research_root") or runlog.base()) / (brief["topic"] or name) / "quick"
+    mine = _own(name)
+    found = sorted((p for p in root.glob("*.md") if mine.fullmatch(p.name)), key=lambda p: p.name, reverse=True)
+    print(line(name, datetime.datetime.now()))
+    print(f"brief: {store.brief_path(name).as_posix()}")
+    for path in found[:last]:
+        print(f"briefing: {path.as_posix()}")
+    if not found:
+        print("briefing: none yet")
+    changes = store.folder(name) / CHANGES
+    count = len(changes.read_text(encoding="utf-8").splitlines()) if changes.is_file() else 0
+    print(f"changes agreed: {count}{f' ({changes.as_posix()})' if count else ''}")
+    return 0
+
+
 def check(name: str) -> int:
     """Reaches each source once by its route; exit 1 when one could not be read or Claude Code is missing."""
     brief = automation_brief.parse(store.brief_path(name).read_text(encoding="utf-8"))
@@ -310,7 +330,7 @@ def main(arguments: list) -> int:
     adding = sub.add_parser("add")
     adding.add_argument("brief"), adding.add_argument("--agreed", metavar="SUMMARY")
     sub.add_parser("list")
-    for name in ("check", "on", "off"):
+    for name in ("check", "on", "off", "show"):
         sub.add_parser(name).add_argument("name")
     one = sub.add_parser("run")
     one.add_argument("name"), one.add_argument("--trial", action="store_true")
@@ -346,6 +366,8 @@ def main(arguments: list) -> int:
         return 1
     if given.command == "check":
         return check(given.name)
+    if given.command == "show":
+        return show(given.name)
     if given.command in ("on", "off"):
         return switch(given.name, given.command == "on")
     if given.command == "run":

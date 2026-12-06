@@ -175,6 +175,19 @@ class AutomateTest(unittest.TestCase):
         self.assertTrue(store.state("ai-briefing")["on"])
         self.assertIn("Blocked blog", store.brief_path("ai-briefing").read_text(encoding="utf-8"))  # kept, named
 
+    def test_show_gives_the_talk_this_automations_own_files(self):
+        # Guards: a talk about one automation reading another's briefings (ai-briefing-2's beside ai-briefing's).
+        self.added()
+        store.update("ai-briefing", trial={"run": "x"})
+        say(automation_run.start, "ai-briefing")
+        quick = self.here / "research" / "ai-briefing" / "quick"
+        (quick / "2099-01-01-0000-ai-briefing-2x.md").write_text("other", encoding="utf-8")
+        code, out = say(automate.show, "ai-briefing")
+        self.assertEqual(code, 0)
+        shown = [line.split(": ", 1)[1] for line in out.splitlines() if line.startswith("briefing: ")]
+        self.assertEqual(shown, [store.state("ai-briefing")["last_briefing"]])
+        self.assertIn(f"brief: {store.brief_path('ai-briefing').as_posix()}", out)
+
     def test_an_incomplete_brief_is_refused(self):
         # Guards: a broken brief scheduled.
         self.brief.write_text(EXAMPLE.replace("Count: 5", "Count: lots"), encoding="utf-8")
