@@ -2,7 +2,8 @@
 
 What is in this file:
 - queue: adds one notice to <automations folder>/notices.json (code writes it; hooks/hub.tsx sends it).
-- take: gives every notice not yet sent and marks them sent, so each goes out once.
+- take: gives every notice not sent and not claimed by another session, and claims them for 5 minutes; mark_sent marks
+  one sent after a channel carried it, give_back frees one. A run that ends mid-way loses nothing: the rest wait.
 
 A notice is {id, level, title, body, topic, url}: level "success" with topic search-once.briefing.result for a
 briefing with picks, level "error" with topic search-once.briefing.failed (and why, and what to do) for a run that
@@ -17,6 +18,7 @@ import pathlib
 import settings
 
 FILE = "notices.json"
+CLAIM_SECONDS = 300  # a session that took a notice has this long to send it before another may
 RESULT = "search-once.briefing.result"
 FAILED = "search-once.briefing.failed"
 
@@ -55,23 +57,51 @@ def queue(level: str, title: str, body: str, topic: str, url: str = "") -> dict:
 
 
 def give_back(notice_id: str) -> bool:
-    """Marks one notice as not sent, for a session whose hub had no channel to carry it; True when found."""
+    """Frees one notice for the next session to send (no channel carried it); True when found."""
     notices = _read()
     found = False
     for one in notices:
-        if one.get("id") == notice_id and one.get("sent"):
-            one["sent"], found = False, True
+        if one.get("id") == notice_id and not one.get("sent"):
+            one.pop("claimed", None)
+            found = True
     if found:
         _write(notices)
     return found
 
 
-def take() -> list:
-    """Every notice not sent yet, oldest first, marked sent before it is given (sent once, never twice)."""
+def mark_sent(notice_id: str) -> bool:
+    """Marks one notice as sent, after a channel carried it; True when found."""
     notices = _read()
-    waiting = [n for n in notices if not n.get("sent")]
-    if waiting:
-        for one in notices:
-            one["sent"] = True
+    found = False
+    for one in notices:
+        if one.get("id") == notice_id:
+            one["sent"], found = True, True
+            one.pop("claimed", None)
+    if found:
         _write(notices)
-    return [{k: v for k, v in n.items() if k != "sent"} for n in waiting]
+    return found
+
+
+def take(now: datetime.datetime = None) -> list:
+    """Every notice not sent and not claimed by another session, oldest first, claimed for CLAIM_SECONDS.
+
+    A notice is "sent" only when mark_sent says a channel carried it, so a session that ends mid-way (a scheduled run
+    exits when its turn ends) leaves the rest to be sent: their claim runs out and the next session takes them.
+    """
+    now = now or datetime.datetime.now()
+    notices = _read()
+
+    def free(one: dict) -> bool:
+        if one.get("sent"):
+            return False
+        try:
+            return (now - datetime.datetime.fromisoformat(one["claimed"])).total_seconds() > CLAIM_SECONDS
+        except (KeyError, ValueError):
+            return True
+
+    waiting = [n for n in notices if free(n)]
+    if waiting:
+        for one in waiting:
+            one["claimed"] = now.isoformat(timespec="seconds")
+        _write(notices)
+    return [{k: v for k, v in n.items() if k not in ("sent", "claimed")} for n in waiting]

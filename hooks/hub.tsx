@@ -253,9 +253,9 @@ async function sendNotices($: EngineInterface): Promise<void> {
       } catch {
         $.ui.toast(one.body ? `${one.title} — ${one.body}` : one.title)
       }
-      // No channel in this session took it (relay off or not loaded here): give it back for the next session to send.
-      if (!carried && typeof one.id === 'string') {
-        await $.process.run([python, `${$.plugin.root}/scripts/automate.py`, 'notices', '--return', one.id], { env: await $.process.hookEnv() })
+      // Sent only once a channel carried it (a run that ends mid-way leaves the rest to the next session); else freed.
+      if (typeof one.id === 'string') {
+        await $.process.run([python, `${$.plugin.root}/scripts/automate.py`, 'notices', carried ? '--done' : '--return', one.id], { env: await $.process.hookEnv() })
       }
     }
   } finally {

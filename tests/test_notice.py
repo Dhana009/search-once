@@ -44,6 +44,19 @@ class NoticeTest(unittest.TestCase):
         self.assertTrue(notice.give_back(one["id"]))
         self.assertEqual(len(notice.take()), 1)
 
+    def test_notices_a_run_never_sent_are_taken_again_once_the_claim_runs_out(self):
+        # Guards: a scheduled run that ends mid-way losing the rest of its briefing (2026-12-06: header and 3 of 6 items
+        # arrived, the other 3 were marked sent and never went out).
+        first, second = notice.queue("success", "1/2", "", notice.RESULT), notice.queue("success", "2/2", "", notice.RESULT)
+        now = __import__("datetime").datetime.now()
+        self.assertEqual([n["title"] for n in notice.take(now)], ["1/2", "2/2"])
+        self.assertTrue(notice.mark_sent(first["id"]))  # the session ends before it sends the second
+        self.assertEqual(notice.take(now), [])  # still claimed: another session does not send it twice
+        later = now + __import__("datetime").timedelta(seconds=notice.CLAIM_SECONDS + 1)
+        self.assertEqual([n["title"] for n in notice.take(later)], ["2/2"])  # only the unsent one comes back
+        self.assertTrue(notice.mark_sent(second["id"]))
+        self.assertEqual(notice.take(later + __import__("datetime").timedelta(days=1)), [])
+
 
 if __name__ == "__main__":
     unittest.main()
