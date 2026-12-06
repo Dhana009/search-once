@@ -95,9 +95,56 @@ class MessagePlanTest(unittest.TestCase):
         long = "word " * (self.auto["telegram_limit"] // 5)
         self.assertIn("characters, at most", self.failed(mine(m1={"body": long + "{3}"})))
 
-    def test_markdown_fails(self):
-        # Guards: stars and brackets on the phone where the person expected plain words.
-        self.assertIn("not plain text", self.failed(mine(m1={"body": "**big** {3}"})))
+    def test_balanced_bold_on_titles_and_labels_passes(self):
+        # Guards: the person's cards (format A: a bold title, bold labels, a blank line between items) refused, so
+        # every briefing falls back to the fixed messages.
+        card = "**A PDF reader for agents**\n\n**What it is:** a reader.\n\n**Why it's worth a look:** you read PDFs.\n\n{3}"
+        notices, why = message_plan.check(mine(m1={"title": "**GITHUB**", "body": card}), PICKS, self.values)
+        self.assertEqual(why, "")
+        self.assertIn("**What it is:** a reader.", notices[1]["body"])
+        self.assertTrue(notices[1]["body"].endswith("https://github.com/x/pdf"))  # the link stays last
+
+    def test_broken_bold_fails_with_its_reason(self):
+        # Guards: stray stars on the phone (a relay that cannot pair them shows them, or bolds half the message), and
+        # a Skipped line that does not say what was wrong.
+        cases = {"**big {3}": "no closing pair", "**** {3}": "empty", "** ** {3}": "empty",
+                 "**one\n\ntwo** {3}": "across a blank line", "**a **b** c** {3}": "nested",
+                 "***big*** {3}": "the mark '*'"}
+        for body, said in cases.items():
+            with self.subTest(body=body):
+                why = self.failed(mine(m1={"body": body}))
+                self.assertIn("message 2 is not plain text", why)
+                self.assertIn(said, why)
+
+    def test_other_marks_fail_with_their_reason(self):
+        # Guards: code blocks, made-up [text](link) links, html, or single-star and underscore marks that the relay
+        # strips, so the person reads mangled words where the plan expected bold.
+        cases = {"```\ncode\n``` {3}": "code block", "[here](x) {3}": "[text](link)", "<b>big</b> {3}": "html tag",
+                 "*big* {3}": "the mark '*'", "_big_ {3}": "the mark '_big_'", "`big` {3}": "the mark '`'",
+                 "# Big\n{3}": "the mark '#'"}
+        for body, said in cases.items():
+            with self.subTest(body=body):
+                self.assertIn(said, self.failed(mine(m1={"body": body})))
+        self.assertEqual(message_plan.marks("snake_case and 3 > 2"), "")  # ordinary words are not marks
+
+    def test_the_stars_do_not_count_toward_the_limit(self):
+        # Guards: a message that fits on the phone refused (and the briefing falling back) only because its bold
+        # stars were counted as characters the person sees.
+        title, link = "A PDF reader for agents", PICKS[2]["link"]
+        room = self.auto["telegram_limit"] - len(title) - 1 - len(link)
+        words = "x" * (room - 2)  # with the two spaces before the link, what the person sees fills the limit exactly
+        self.assertIn("characters, at most", self.failed(mine(m1={"body": f"x{words}  {{3}}"})))  # one more: too long
+        self.assertEqual(message_plan.check(mine(m1={"body": f"**{words}**  {{3}}"}), PICKS, self.values)[1], "")
+
+    def test_a_cut_never_lands_inside_a_bold_pair(self):
+        # Guards: a fallback message cut in the middle of a bold label, leaving a lone ** the relay cannot pair.
+        text = "**What it is:** a reader.\n**Why it's worth a look:** you read PDFs."
+        for limit in range(1, len(text)):
+            with self.subTest(limit=limit):
+                cut = message_plan._cut(text, limit)
+                self.assertLessEqual(len(cut), limit)
+                self.assertEqual(message_plan.marks(cut), "")
+        self.assertEqual(message_plan._cut(text, 40), "**What it is:** a reader.")  # split earlier, at the line end
 
     def test_only_http_links_are_sent(self):
         # Guards: a pick whose link is not a web page (javascript:, file:) opened from the phone.
@@ -116,6 +163,16 @@ class MessagePlanTest(unittest.TestCase):
             self.assertEqual(one["link"], item["link"])
             self.assertEqual(sum(m["body"].count(item["link"]) for m in sent), 1)
             self.assertLessEqual(len(one["title"]) + 1 + len(one["body"]), self.auto["telegram_limit"])
+
+    def test_the_fallback_uses_bold_safely(self):
+        # Guards: the fixed messages showing stray stars or half-bold titles when a pick's own words hold stars or its
+        # line is cut to fit.
+        picks = PICKS + [dict(PICKS[0], link="https://a.dev/long", line="**big* " + "word " * 2000, reason="a ** b")]
+        sent = message_plan.fallback("AI *news*", picks, self.values)
+        self.assertEqual(sent[0]["title"], "**AI news: 4 picks**")
+        self.assertEqual(sent[1]["title"], "**1/4 Claude Code adds plugins**")
+        for one in sent:
+            self.assertEqual((message_plan.marks(one["title"]), message_plan.marks(one["body"])), ("", ""))
 
     def test_a_failed_model_call_or_a_broken_file_falls_back(self):
         # Guards: no messages at all when the run's model call failed or it wrote broken JSON.
@@ -140,6 +197,14 @@ class MessagePlanTest(unittest.TestCase):
         plans = self.auto["message_plans"]
         self.assertEqual(message_plan.plan_text({"plan": "One message.", "style": "digest"}, self.values), "One message.")
         self.assertEqual(message_plan.plan_text({"plan": "", "style": "digest"}, self.values), plans["digest"])
+        self.assertIn("**What it is:**", plans["cards"])  # the format A example plan, bold labels
+
+    def test_the_run_is_told_the_marks(self):
+        # Guards: a model never told that only bold is allowed, so its messages fail and every briefing falls back.
+        said = message_plan.prompt("Cards.", [], "m.json", "send", self.values)
+        for rule in ("blank line between items", "**double stars** only around a title or a label", "no other marks",
+                     "write no web address"):
+            self.assertIn(rule, said)
 
 
 if __name__ == "__main__":

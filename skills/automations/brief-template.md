@@ -44,11 +44,11 @@ Optional. Hosts whose new posts are always listed, even under the minimum score 
 
 ## Message style
 
-Optional. Names one of the example message plans: "items" (a header, then one message per pick with its summary and link, so you can reply to a single item; the default), "digest" (one message grouped by kind, each with its summary and link) or "headlines" (one message, a numbered line and link each). Leave the part out for the default, or write a Message plan instead.
+Optional. Names one of the example message plans: "items" (a header, then one message per pick with its summary and link, so you can reply to a single item; the default), "digest" (one message grouped by kind, each with its summary and link) "headlines" (one message, a numbered line and link each) or "cards" (one message per source, a bold title per item, bold labels such as "What it is:" and "Why it's worth a look:", the link last). Leave the part out for the default, or write a Message plan instead.
 
 ## Message plan
 
-Optional. How the phone messages are made, in the person's own plain words, a few lines; it replaces Message style. After ranking, the run packs the picks into messages by it (about 5 to 10k tokens more a run); it never changes which items are picked. It may use each pick's line, reason, category, source, score and whether it is on the Always list. For example: "One message with all Anthropic and OpenAI items, best first. Every other item its own message, so I can reply to it." Leave the part out for the default.
+Optional. How the phone messages are made, in the person's own plain words, a few lines; it replaces Message style. After ranking, the run packs the picks into messages by it (about 5 to 10k tokens more a run); it never changes which items are picked. It may use each pick's line, reason, category, source, score and whether it is on the Always list, and may ask for bold on titles and labels (the one mark allowed). For example: "One message with all Anthropic and OpenAI items, best first. Every other item its own message, so I can reply to it." Leave the part out for the default.
 
 ## Bring back
 

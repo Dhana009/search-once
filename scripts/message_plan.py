@@ -7,7 +7,11 @@ What is in this file:
   always_listed (on the brief's Always list).
 - prompt: what finish prints for the run's own session: the plan, the picks, the rules and the send command.
 - check: the guards on the model's messages.json; gives the notices with the links put in, or why it failed.
-- fallback: the default "items" plan in fixed code, no model: a header, then one message per pick.
+- marks: the one mark a message may carry is a balanced **bold** pair (relay 0.6.0 sends it as real Telegram bold, an
+  older relay strips the stars); anything else (a code block, [text](link), an html tag, a lone star, a backtick) fails
+  with its reason. Lengths count what the person sees: the stars do not count.
+- fallback: the default "items" plan in fixed code, no model: a header, then one message per pick, the header and each
+  item's title in bold; a cut never lands inside a bold pair.
 - compose: messages.json checked, else the fallback and why ("message plan not used: <why>" in the briefing).
 
 Ranking stays in rank.py: the plan never changes which items are picked, only how they are packed into messages. The
@@ -24,11 +28,46 @@ import rank
 PLACEHOLDER = re.compile(r"\{(\d+)\}")
 OWN_LINK = re.compile(r"[a-z][a-z0-9+.-]*://|\bwww\.", re.I)
 FILE_PATH = re.compile(r"(?<![\w.])(?:[A-Za-z]:[\\/]|~[\\/]|/(?:[\w.-]+/)+[\w.-]*)")
-NOT_PLAIN = re.compile(r"```|\*\*|\]\(|</?[a-zA-Z][^>]*>")
+MD_LINK = re.compile(r"\]\(")
+HTML_TAG = re.compile(r"</?[a-zA-Z][^>]*>")
+BOLD = "**"
+BOLD_PAIR = re.compile(r"\*\*.+?\*\*", re.S)
+BLANK_LINE = re.compile(r"\n[ \t]*\n")
+OTHER_MARK = re.compile(r"[*`]|~~|(?<!\w)_[^_\s][^_\n]*_(?!\w)|^[ \t]{0,3}#{1,6}[ \t]|^[ \t]{0,3}>[ \t]", re.M)
 
 
 def _one_line(text) -> str:
     return " ".join(str(text or "").split())
+
+
+def marks(text: str) -> str:
+    """"" when text is plain words whose only marks are balanced **bold** pairs, else what is wrong. A pair is not empty,
+    does not reach across a blank line and holds no other pair (it neither opens nor closes on a space)."""
+    if "```" in text:
+        return "it uses a code block"
+    if MD_LINK.search(text):
+        return "it uses a [text](link)"
+    if HTML_TAG.search(text):
+        return "it uses an html tag"
+    parts = text.split(BOLD)
+    if len(parts) % 2 == 0:
+        return "a ** has no closing pair"
+    for inside in parts[1::2]:
+        if not inside.strip():
+            return "a bold pair is empty"
+        if BLANK_LINE.search(inside):
+            return "a bold pair reaches across a blank line"
+        if inside != inside.strip():
+            return "bold is nested, or a pair opens or closes on a space"
+    other = OTHER_MARK.search("".join(parts))
+    if other:
+        return f"it uses the mark {other.group(0).strip()!r} (only **bold** is allowed)"
+    return ""
+
+
+def _seen(text: str) -> str:
+    """The text as the person sees it: a checked message's bold stars are not shown."""
+    return text.replace(BOLD, "")
 
 
 def plan_text(brief: dict, values: dict) -> str:
@@ -64,9 +103,13 @@ def prompt(plan: str, view: list, messages_path: str, send_command: str, values:
         f"Write JSON to {messages_path}: [{{\"title\": \"...\", \"body\": \"...\", \"picks\": [numbers]}}], the "
         "messages in the order they are sent. Rules: every pick number in exactly one message's picks, once; write no "
         "web address and no file path: where a pick's link goes, write {n} in that message's body (code puts the link "
-        "there, link_chars long), once for each pick in its picks and for no other; no {n} in a title; plain text, no "
-        f"markdown; at most {auto['max_messages']} messages, each at most {auto['telegram_limit']} characters with "
-        f"its title and links. Then run the send command, exactly as written, and end: {send_command}")
+        "there, link_chars long), once for each pick in its picks and for no other; no {n} in a title; plain text "
+        "with a blank line between items; **double stars** only around a title or a label (for example **What it is:**), each pair "
+        "closed, not empty, not nested and not across a blank line; no other marks (no single stars, underscores, "
+        "backticks, # headings, [text](link) or html); whatever the plan says, write no web address: links come only "
+        f"as {{n}}; at most {auto['max_messages']} messages, each at most {auto['telegram_limit']} characters with "
+        "its title and links (the stars do not count). Then run the send command, exactly as written, and end: "
+        f"{send_command}")
 
 
 def _web(link: str) -> bool:
@@ -93,8 +136,9 @@ def check(messages, picks: list, values: dict) -> tuple:
                 return [], f"message {at} writes a web address of its own"
             if FILE_PATH.search(text):
                 return [], f"message {at} holds a file path"
-            if NOT_PLAIN.search(text):
-                return [], f"message {at} is not plain text"
+            wrong = marks(text)
+            if wrong:
+                return [], f"message {at} is not plain text: {wrong}"
         if PLACEHOLDER.search(title):
             return [], f"message {at} puts a link in its title"
         named = [int(n) for n in PLACEHOLDER.findall(body)]
@@ -116,17 +160,34 @@ def check(messages, picks: list, values: dict) -> tuple:
         for number in one["picks"]:
             if not _web(picks[number - 1].get("link", "")):
                 return [], f"pick {number}'s link is not http or https"
-        body = PLACEHOLDER.sub(lambda m: str(picks[int(m.group(1)) - 1]["link"]), one["body"])
+        def put_link(match):
+            return str(picks[int(match.group(1)) - 1]["link"])
+        body = PLACEHOLDER.sub(put_link, one["body"])
         title = _one_line(one["title"])
-        if len(title) + 1 + len(body) > auto["telegram_limit"]:
-            return [], f"message {at} is {len(title) + 1 + len(body)} characters, at most {auto['telegram_limit']}"
+        seen = len(_seen(title)) + 1 + len(PLACEHOLDER.sub(put_link, _seen(one["body"])))
+        if seen > auto["telegram_limit"]:
+            return [], f"message {at} is {seen} characters, at most {auto['telegram_limit']}"
         link = picks[one["picks"][0] - 1]["link"] if len(one["picks"]) == 1 else ""
         notices.append({"title": title, "body": body.strip(), "link": link})
     return notices, ""
 
 
 def _cut(text: str, limit: int) -> str:
-    return text if len(text) <= limit else text[:limit].rsplit("\n", 1)[0]
+    """text whole when it fits, else cut at a line end at most limit long, never inside a bold pair (cut before it)."""
+    if len(text) <= limit:
+        return text
+    pairs = [m.span() for m in BOLD_PAIR.finditer(text)]
+    while True:
+        cut = text[:limit].rsplit("\n", 1)[0]
+        inside = [start for start, end in pairs if start < len(cut) < end]
+        if not inside:
+            return cut
+        limit = inside[0]
+
+
+def _plain(text) -> str:
+    """A pick's words on one line with no star of their own, so the fallback's own bold stays balanced."""
+    return _one_line(str(text or "").replace("*", ""))
 
 
 def fallback(name: str, picks: list, values: dict) -> list:
@@ -134,12 +195,13 @@ def fallback(name: str, picks: list, values: dict) -> list:
     only when it is http or https). Every pick once; each message under telegram_limit."""
     auto = values["automations"]
     count = len(picks)
-    out = [{"title": f"{name}: {count} pick{'' if count == 1 else 's'}", "body": auto["message_reply_hint"],
-            "link": ""}]
+    out = [{"title": f"{BOLD}{_plain(name)}: {count} pick{'' if count == 1 else 's'}{BOLD}",
+            "body": auto["message_reply_hint"], "link": ""}]
     for number, item in enumerate(picks, 1):
         link = str(item.get("link", "")) if _web(item.get("link", "")) else ""
-        why = _one_line(item.get("reason"))
-        title = _cut(f"{number}/{count} {_one_line(item.get('line'))}", auto["telegram_limit"] // 2)
+        why = _plain(item.get("reason"))
+        words = _cut(f"{number}/{count} {_plain(item.get('line'))}", auto["telegram_limit"] // 2 - 2 * len(BOLD))
+        title = f"{BOLD}{words.rstrip()}{BOLD}"
         body = _cut(f"Why: {why}" if why else "", auto["telegram_limit"] - len(title) - len(link) - 2)
         out.append({"title": title, "body": "\n".join(part for part in (body, link) if part), "link": link})
     return out
