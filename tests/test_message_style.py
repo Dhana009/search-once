@@ -23,6 +23,15 @@ class MessageStyleTest(unittest.TestCase):
         self.assertEqual(sent[1]["title"], "1/3 Claude Code adds plugins")
         self.assertIn("https://a.dev/1", sent[1]["body"])
 
+    def test_no_message_carries_a_file_path_or_a_link_twice(self):
+        # Guards: a path on the computer shown on the phone (it opens nothing), or the same link twice in a message.
+        for style in ("items", "digest", "headlines"):
+            for one in message_style.compose(style, "x", PICKS, "/Users/me/briefing.md"):
+                self.assertEqual(one["url"], "")
+                self.assertNotIn("/Users/me", one["title"] + one["body"])
+                for pick in PICKS:
+                    self.assertLessEqual((one["title"] + one["body"]).count(pick["link"]), 1)
+
     def test_digest_groups_by_kind_in_one_message(self):
         # Guards: the same kind of news scattered through a long list.
         sent = message_style.compose("digest", "x", PICKS, "/f.md")

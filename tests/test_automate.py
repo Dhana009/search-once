@@ -154,7 +154,7 @@ class AutomateTest(unittest.TestCase):
         self.assertIn("https://b.dev", sent[1]["body"])
         self.assertEqual(notice.take(), [])  # sent once
         self.assertTrue((store.folder("ai-briefing") / "seen.json").exists())  # a real run marks its picks as sent
-        briefing = pathlib.Path(sent[0]["url"])  # the header carries the briefing file
+        briefing = pathlib.Path(store.state("ai-briefing")["last_briefing"])  # the file stays on the computer
         text = briefing.read_text(encoding="utf-8")
         self.assertEqual(briefing.parent.resolve(), (self.here / "research" / "ai-briefing" / "quick").resolve())
         self.assertIn("- Weak thing (https://w.dev)", text)  # Also seen keeps all found

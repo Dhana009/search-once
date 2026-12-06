@@ -1,6 +1,6 @@
 {
   "name": "search-once",
-  "version": "0.6.10",
+  "version": "0.6.11",
   "description": "Search once, keep it: researches anything the same careful way every time, saves every source it reads, and checks that every claim leads back to the exact sentence. Ships no research; free by default.",
   "author": {
     "name": "research plugin authors"

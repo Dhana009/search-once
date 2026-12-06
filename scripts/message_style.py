@@ -5,6 +5,9 @@ What is in this file:
   reply to a single item), "digest" (one message grouped by category, each with its summary and link) or "headlines"
   (one message, a numbered line and link each).
 
+Nothing here carries a file path: the person reads these on a phone, where a path on the computer opens nothing. Each
+link appears once, as the last line, so it opens with a tap. Plain text only: Telegram shows markdown marks as stars.
+
 The styles are named in settings/research.json (automations.message_styles); a brief picks one in its optional
 "Message style" part, else automations.message_style applies. Code only: the picks are already ranked.
 """
@@ -25,8 +28,8 @@ def compose(style: str, name: str, picks: list, path: str) -> list:
     count = len(picks)
     header = f"{name}: {count} pick{'' if count == 1 else 's'}"
     if style == "headlines":
-        body = "\n".join(f"{n}. {_one_line(i.get('line'))}\n{i['link']}" for n, i in enumerate(picks, 1))
-        return [{"title": header, "body": _cut(body), "url": path}]
+        body = "\n\n".join(f"{n}. {_one_line(i.get('line'))}\n{i['link']}" for n, i in enumerate(picks, 1))
+        return [{"title": header, "body": _cut(body), "url": ""}]
     if style == "digest":
         groups = {}
         for item in picks:
@@ -36,10 +39,11 @@ def compose(style: str, name: str, picks: list, path: str) -> list:
             lines.append(group)
             for item in items:
                 number += 1
-                lines.append(f"{number}. {_one_line(item.get('line'))}\n   {item['link']}")
-        return [{"title": header, "body": _cut("\n".join(lines)), "url": path}]
-    out = [{"title": header, "body": "Reply to any message below to comment on that item.", "url": path}]
+                lines.append(f"{number}. {_one_line(item.get('line'))}\n{item['link']}\n")
+        return [{"title": header, "body": _cut("\n".join(lines).strip()), "url": ""}]
+    out = [{"title": header, "body": "Reply to any message below to comment on that item.", "url": ""}]
     for number, item in enumerate(picks, 1):
-        body = f"{item['link']}\n{_one_line(item.get('reason'))}".strip()
-        out.append({"title": f"{number}/{count} {_one_line(item.get('line'))}", "body": _cut(body), "url": item["link"]})
+        why = _one_line(item.get("reason"))
+        body = (f"Why: {why}\n" if why else "") + item["link"]
+        out.append({"title": f"{number}/{count} {_one_line(item.get('line'))}", "body": _cut(body), "url": ""})
     return out
