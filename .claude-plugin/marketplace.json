@@ -8,7 +8,7 @@
       "name": "search-once",
       "source": "./",
       "description": "Search once, keep it: researches anything the same careful way every time, saves every source it reads, and checks that every claim leads back to the exact sentence. Ships no research; free by default.",
-      "version": "0.6.7"
+      "version": "0.6.8"
     }
   ],
   "description": "search-once: research anything the same careful way every time, keep every source, and check that every claim leads back to its exact sentence."

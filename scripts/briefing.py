@@ -64,8 +64,9 @@ def text(name: str, ranked: dict, now: datetime.datetime, tokens: int, ceiling: 
     """The briefing in the contract's shape."""
     lines = [f"# {name} · {now.strftime('%Y-%m-%d %H:%M')}", ""]
     for item in ranked["picks"]:
+        why_listed = "On your always-list, listed whatever its score. " if item.get("always_listed") else ""
         lines.append(f"- {_one_line(item.get('line'))} ({item['link']}) · {item['score']:g}/10 · "
-                     f"{_one_line(item.get('reason'))}")
+                     f"{why_listed}{_one_line(item.get('reason'))}")
     if not ranked["picks"]:
         lines.append(f"Nothing at or above the minimum score ({minimum:g}) this time; nothing sent.")
     lines += ["", "## Also seen", ""]

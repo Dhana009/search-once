@@ -267,7 +267,8 @@ def main(arguments: list) -> int:
     for name in ("finish", "tokens"):
         part = sub.add_parser(name)
         part.add_argument("name"), part.add_argument("run")
-    sub.add_parser("notices")
+    notices_part = sub.add_parser("notices")
+    notices_part.add_argument("--return", dest="give_back", metavar="ID", help="mark a notice not sent (no channel took it)")
     given = parser.parse_args(arguments)
     if given.command == "tick":
         return tick()
@@ -275,6 +276,8 @@ def main(arguments: list) -> int:
         return add(given.brief)
     if given.command == "list":
         return list_all(datetime.datetime.now())
+    if given.command == "notices" and given.give_back:
+        return 0 if notice.give_back(given.give_back) else 1
     if given.command == "notices":
         print(json.dumps(notice.take(), ensure_ascii=False))
         return 0

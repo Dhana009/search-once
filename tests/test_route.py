@@ -146,6 +146,17 @@ class RouteTest(unittest.TestCase):
         with unittest.mock.patch.object(route.browser_page, "program", return_value=None):
             self.assertIn("not installed", route._obscura("https://a.dev/", pathlib.Path(self.tmp.name) / "x.md"))
 
+    def test_a_long_page_is_cut_to_its_start(self):
+        # Guards: a 280 KB page using the whole run's budget so the later sources are never read (2026-12-06 first run).
+        path = pathlib.Path(self.tmp.name) / "long.md"
+        path.write_text("\n".join(f"line {n}" for n in range(5000)), encoding="utf-8")
+        self.assertTrue(route.trim(path, 1000))
+        text = path.read_text(encoding="utf-8")
+        self.assertLess(len(text), 1200)
+        self.assertTrue(text.startswith("line 0\nline 1\n"))
+        self.assertIn("[cut here:", text)
+        self.assertFalse(route.trim(path, 100000))  # a short page is left alone
+
 
 if __name__ == "__main__":
     unittest.main()

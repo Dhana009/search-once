@@ -146,13 +146,15 @@ class AutomateTest(unittest.TestCase):
         self.items[0] = dict(self.items[0], link="https://b.dev", line="Tool B")
         self.assertEqual(say(automation_run.start, "ai-briefing")[0], 0)
         sent = notice.take()
-        self.assertEqual(len(sent), 1)
+        # Guards: a briefing as one wall of text, so the person cannot reply to a single item from their phone.
+        self.assertEqual(len(sent), 2)  # the header, then one message per pick
         self.assertEqual((sent[0]["topic"], sent[0]["level"], sent[0]["title"]),
                          ("search-once.briefing.result", "success", "ai-briefing: 1 pick"))
-        self.assertIn("Tool B", sent[0]["body"])
+        self.assertEqual(sent[1]["title"], "1/1 Tool B")
+        self.assertIn("https://b.dev", sent[1]["body"])
         self.assertEqual(notice.take(), [])  # sent once
         self.assertTrue((store.folder("ai-briefing") / "seen.json").exists())  # a real run marks its picks as sent
-        briefing = pathlib.Path(sent[0]["url"])
+        briefing = pathlib.Path(sent[0]["url"])  # the header carries the briefing file
         text = briefing.read_text(encoding="utf-8")
         self.assertEqual(briefing.parent.resolve(), (self.here / "research" / "ai-briefing" / "quick").resolve())
         self.assertIn("- Weak thing (https://w.dev)", text)  # Also seen keeps all found
@@ -166,7 +168,7 @@ class AutomateTest(unittest.TestCase):
         self.added()
         store.update("ai-briefing", trial={"run": "x"})
         say(automation_run.start, "ai-briefing")
-        self.assertEqual(len(notice.take()), 1)
+        self.assertEqual(len(notice.take()), 2)  # the header and the one pick
         say(automation_run.start, "ai-briefing", False, "timer", datetime.datetime.now() + datetime.timedelta(seconds=2))
         self.assertEqual(notice.take(), [])  # same link again: sent before, no picks, no notice
         self.assertIn("done: 0 picks", store.state("ai-briefing")["last_result"])

@@ -211,6 +211,7 @@ async function pluginVersion($: EngineInterface): Promise<string> {
 
 /** A briefing notice as automate.py notices prints it (scripts/notice.py). */
 interface BriefingNotice {
+  id?: string
   level: 'info' | 'success' | 'error'
   title: string
   body?: string
@@ -244,7 +245,18 @@ async function sendNotices($: EngineInterface): Promise<void> {
     if (!Array.isArray(notices)) return
     for (const one of notices as BriefingNotice[]) {
       if (typeof one?.title !== 'string') continue
-      await hubNotify($, { level: one.level === 'error' ? 'error' : one.level === 'success' ? 'success' : 'info', title: one.title, body: one.body, topic: one.topic, url: one.url })
+      const level = one.level === 'error' ? 'error' : one.level === 'success' ? 'success' : 'info'
+      let carried = false
+      try {
+        const routed = await $.mods.notify({ level, title: one.title, body: one.body, topic: one.topic, url: one.url })
+        carried = !routed.held && routed.targets.some(target => target !== 'toast')
+      } catch {
+        $.ui.toast(one.body ? `${one.title} — ${one.body}` : one.title)
+      }
+      // No channel in this session took it (relay off or not loaded here): give it back for the next session to send.
+      if (!carried && typeof one.id === 'string') {
+        await $.process.run([python, `${$.plugin.root}/scripts/automate.py`, 'notices', '--return', one.id], { env: await $.process.hookEnv() })
+      }
     }
   } finally {
     isSending = false

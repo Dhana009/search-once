@@ -53,6 +53,18 @@ def queue(level: str, title: str, body: str, topic: str, url: str = "") -> dict:
     return one
 
 
+def give_back(notice_id: str) -> bool:
+    """Marks one notice as not sent, for a session whose hub had no channel to carry it; True when found."""
+    notices = _read()
+    found = False
+    for one in notices:
+        if one.get("id") == notice_id and one.get("sent"):
+            one["sent"], found = False, True
+    if found:
+        _write(notices)
+    return found
+
+
 def take() -> list:
     """Every notice not sent yet, oldest first, marked sent before it is given (sent once, never twice)."""
     notices = _read()

@@ -159,6 +159,7 @@ def rank(candidates: list, brief: dict, seen: set, now: datetime.datetime, value
     # Never dropped: not by the minimum, the count or the kind limit; only a post newer than always_days (or undated).
     forced = [i for i in items if always(i, hosts) and (_when(i.get("date")) is None or now - _when(i.get("date")) <= recent)]
     for one in forced:
+        one["always_listed"] = one["score"] < brief["minimum_score"]  # listed only because the person said to
         picks.append(one)
         kind = str(one.get("category", "")).strip().lower()
         per_kind[kind] = per_kind.get(kind, 0) + 1

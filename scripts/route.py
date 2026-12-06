@@ -197,11 +197,31 @@ def read_rows(name: str, brief: dict, folder: pathlib.Path, today: datetime.date
     return results
 
 
+def trim(path: pathlib.Path, limit: int) -> bool:
+    """Cuts a saved page to its first `limit` characters (at a line end), saying so at the end; True when cut.
+    Pages list the newest first, so the head is the part a briefing needs."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    if limit <= 0 or len(text) <= limit:
+        return False
+    cut = text[:limit]
+    cut = cut[:cut.rfind("\n")] if "\n" in cut else cut
+    path.write_text(f"{cut}\n\n[cut here: the page has {len(text) - len(cut)} more characters, the oldest]\n",
+                    encoding="utf-8", newline="\n")
+    return True
+
+
 def read_all(name: str, run_folder: pathlib.Path, brief: dict, today: datetime.date = None) -> list:
     """Reads every source for a run: files in <run>/sources/, the list in sources.md, the skipped in
     route-skipped.json. Gives the results (read_rows)."""
     today = today or datetime.date.today()
     results = read_rows(name, brief, run_folder / "sources", today)
+    limit = settings.load()["automations"]["source_chars"]
+    for one in results:  # a page is cut to its first source_chars, so no one page uses the run's whole budget
+        if one.get("file") and one["route"] not in ("search", NEO):
+            trim(pathlib.Path(one["file"]), limit)
     lines = ["# Sources, read by code before the run", ""]
     skipped = []
     for one in results:

@@ -93,6 +93,14 @@ class RankTest(unittest.TestCase):
         self.assertEqual([p["link"] for p in picked["picks"]], ["https://www.anthropic.com/news/x"])
         self.assertEqual(len(rank.rank([low, other], brief(), set(), NOW, self.values)["picks"]), 0)
 
+    def test_a_forced_low_score_is_marked_as_always_listed(self):
+        # Guards: a 1/10 item sitting in the picks with no reason shown (2026-12-06 first run).
+        low = item("Anthropic post", "https://www.anthropic.com/news/x", fits=0, use=0)
+        good = item("Anthropic big", "https://www.anthropic.com/news/y", fits=2, use=2)
+        picked = rank.rank([low, good], brief(always=["anthropic.com"]), set(), NOW, self.values)["picks"]
+        self.assertEqual([p.get("always_listed") for p in picked if p["link"].endswith("/x")], [True])
+        self.assertEqual([p.get("always_listed") for p in picked if p["link"].endswith("/y")], [False])
+
     def test_an_old_post_from_an_always_listed_host_is_not_forced(self):
         # Guards: the first run listing a lab's whole backlog as if it were new.
         old = item("Old Anthropic post", "https://anthropic.com/news/old", fits=0, use=0, date="2026-11-01T00:00:00+00:00")
