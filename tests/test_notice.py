@@ -36,6 +36,12 @@ class NoticeTest(unittest.TestCase):
             notice.queue("success", title, "", notice.RESULT)
         self.assertEqual([n["title"] for n in notice.take()], ["header", "1/3", "2/3", "3/3"])
 
+    def test_every_notice_has_its_own_id(self):
+        # Guards: two notices made in the same instant (Windows' clock is coarse) sharing an id, so marking one sent
+        # marked both (found on the Windows runner, 2026-12-06).
+        ids = {notice.queue("success", str(n), "", notice.RESULT)["id"] for n in range(50)}
+        self.assertEqual(len(ids), 50)
+
     def test_a_notice_given_back_goes_out_again_once(self):
         # Guards: a notice lost because the session that took it had no channel to carry it.
         one = notice.queue("success", "x", "", notice.RESULT)

@@ -18,6 +18,7 @@ Telegram code and no bot token. A briefing with no picks sends nothing ("nothing
 import datetime
 import json
 import pathlib
+import uuid
 
 import settings
 
@@ -51,7 +52,7 @@ def queue(level: str, title: str, body: str, topic: str, url: str = "", automati
           link: str = "") -> dict:
     """Adds one notice; gives it. Sent notices older than the last 50 are dropped."""
     notices = _read()
-    one = {"id": f"{datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')}", "level": level, "title": title,
+    one = {"id": f"{datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')}-{uuid.uuid4().hex[:6]}", "level": level, "title": title,
            "body": body, "topic": topic, "sent": False, "automation": automation, "link": link}
     if url:
         one["url"] = url
