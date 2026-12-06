@@ -269,6 +269,7 @@ def main(arguments: list) -> int:
         part.add_argument("name"), part.add_argument("run")
     notices_part = sub.add_parser("notices")
     notices_part.add_argument("--return", dest="give_back", metavar="ID", help="free a notice (no channel carried it)")
+    notices_part.add_argument("--claim", action="store_true", help="take notices to be marked sent one by one (--done)")
     notices_part.add_argument("--done", dest="done", metavar="ID", help="mark a notice sent (a channel carried it)")
     given = parser.parse_args(arguments)
     if given.command == "tick":
@@ -282,7 +283,11 @@ def main(arguments: list) -> int:
     if given.command == "notices" and given.give_back:
         return 0 if notice.give_back(given.give_back) else 1
     if given.command == "notices":
-        print(json.dumps(notice.take(), ensure_ascii=False))
+        taken = notice.take()
+        if not given.claim:  # a session with the older hub module (0.6.13 and before) never says --done: sent as it takes
+            for one in taken:
+                notice.mark_sent(one["id"])
+        print(json.dumps(taken, ensure_ascii=False))
         return 0
     if given.command == "schedule":
         import scheduler  # here: only schedule needs it

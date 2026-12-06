@@ -234,7 +234,7 @@ async function sendNotices($: EngineInterface): Promise<void> {
     if ((await hubMode($)) === undefined) return
     const python = await pluginPython($, await dataDir($))
     if (python === undefined) return
-    const out = await $.process.run([python, `${$.plugin.root}/scripts/automate.py`, 'notices'], { env: await $.process.hookEnv() })
+    const out = await $.process.run([python, `${$.plugin.root}/scripts/automate.py`, 'notices', '--claim'], { env: await $.process.hookEnv() })
     if (out.exitCode !== 0) return
     let notices: unknown
     try {

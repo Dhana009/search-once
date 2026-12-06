@@ -163,6 +163,16 @@ class AutomateTest(unittest.TestCase):
         readme = (self.here / "research" / "ai-briefing" / "README.md").read_text(encoding="utf-8")
         self.assertIn(f"(quick/{briefing.name})", readme)
 
+    def test_an_older_hub_module_still_sends_each_notice_once(self):
+        # Guards: a chat still running the older hub module (it never says --done) sending the same briefing every
+        # five minutes after the notice file learned to wait for --done.
+        self.added()
+        store.update("ai-briefing", trial={"run": "x"})
+        say(automation_run.start, "ai-briefing")
+        code, out = say(automate.main, ["notices"])
+        self.assertEqual(len(json.loads(out)), 2)
+        self.assertEqual(say(automate.main, ["notices"])[1].strip(), "[]")
+
     def test_nothing_is_sent_twice(self):
         # Guards: the same item sent on two days (goal 3).
         self.added()
