@@ -231,7 +231,11 @@ async function sendNotices($: EngineInterface): Promise<void> {
   if (isSending) return
   isSending = true
   try {
-    if ((await hubMode($)) === undefined) return
+    const mode = await hubMode($)
+    if (mode === undefined) return
+    // Take notices only in a session whose hub has a channel that can carry them (relay on here): a session without
+    // one would take them and lose them (2026-12-06: other open sessions with relay off swallowed a whole briefing).
+    if (!Object.values(mode.channels ?? {}).some(channel => channel.isEnabled)) return
     const python = await pluginPython($, await dataDir($))
     if (python === undefined) return
     const out = await $.process.run([python, `${$.plugin.root}/scripts/automate.py`, 'notices'], { env: await $.process.hookEnv() })
