@@ -31,6 +31,12 @@ Every command: `"<python>" "<plugin>/scripts/automate.py" <command>` (`<python>`
    credit after its free monthly allowance (each run at most $0.10, the month at most $4 by default): say so before
    a source will need it. The key is one line in `~/.config/search-once/apify-key.txt`, which the person fills in
    themselves; never ask for it in the chat. `apify.py status` says whether it is there and the month's spend.
+   How the phone messages are made is the optional **Message plan** part, in the person's own words (a few lines);
+   offer the three example plans (one message per item, the default; one digest grouped by kind; headlines) or their
+   own, such as "one message for all Anthropic and OpenAI items, best first; every other item its own message". After
+   ranking, the run packs the picks by it (about 5 to 10k tokens more a run); it never changes which items are picked.
+   Code checks what the run wrote (every pick once, links only from the picks, no more messages or characters than the
+   settings allow) and, when it fails, sends one message per item and the briefing's Skipped line says why.
 2. **Check the brief:** `"<python>" "<plugin>/scripts/brief.py" check <brief.md>` until it says complete, then
    `automate.py add <brief.md>`. It keeps the brief in the automations folder, off.
 3. **Check access:** `automate.py check <name>`. It reaches each source once by its way and says which (an Apify
@@ -59,4 +65,5 @@ Every command: `"<python>" "<plugin>/scripts/automate.py" <command>` (`<python>`
 * Remove: `remove <name>`. Its briefings stay in the research folder; ask before `remove <name> --briefings`.
 
 Costs: each run stops at its Size (ultra-light: 300k tokens, a dollar stop of about $0.90), and the daily token cap
-covers research and automations together.
+covers research and automations together. Writing the phone messages by the plan is part of that run (about 5 to 10k
+tokens, a guess until the pilot).

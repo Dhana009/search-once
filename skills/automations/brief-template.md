@@ -5,7 +5,8 @@ automation v1
 An automation's brief: what it looks for, where, how it picks, and when it runs (design: automations.md, the contract).
 Setup writes it from the person's words and asks only for what is missing. Check it with
 `"<python>" "<plugin>/scripts/brief.py" check <path to brief.md>`, then `automate.py add <brief.md>`.
-Times are the computer's own clock. Every part below is needed except Topic.
+Times are the computer's own clock. Every part below is needed except Topic, Always list, Message style and Message
+plan.
 
 ## Your words
 
@@ -43,7 +44,11 @@ Optional. Hosts whose new posts are always listed, even under the minimum score 
 
 ## Message style
 
-Optional. How the briefing reaches the phone: "items" (a header, then one message per pick with its summary and link, so you can reply to a single item; the default), "digest" (one message grouped by kind, each with its summary and link) or "headlines" (one message, a numbered line and link each). Leave the part out for the default.
+Optional. Names one of the example message plans: "items" (a header, then one message per pick with its summary and link, so you can reply to a single item; the default), "digest" (one message grouped by kind, each with its summary and link) or "headlines" (one message, a numbered line and link each). Leave the part out for the default, or write a Message plan instead.
+
+## Message plan
+
+Optional. How the phone messages are made, in the person's own plain words, a few lines; it replaces Message style. After ranking, the run packs the picks into messages by it (about 5 to 10k tokens more a run); it never changes which items are picked. It may use each pick's line, reason, category, source, score and whether it is on the Always list. For example: "One message with all Anthropic and OpenAI items, best first. Every other item its own message, so I can reply to it." Leave the part out for the default.
 
 ## Bring back
 

@@ -2,7 +2,10 @@
 
 automation v1
 
-The first automation: the old AI digest, as a personal briefing (decisions doc, decision 5).
+The first automation: the old AI digest, as a personal briefing (decisions doc, decision 5). It has no Message plan
+part, so its phone messages follow the default plan (items: a header, then one message per pick). A Message plan part
+in the person's own words changes how the picks are packed, for example "One message with all Anthropic and OpenAI
+items, best first. Every other item its own message."
 
 ## Your words
 

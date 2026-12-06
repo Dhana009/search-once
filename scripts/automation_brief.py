@@ -2,7 +2,8 @@
 
 What is in this file:
 - is_automation: whether a brief is an automation's (its version line), not a research brief.
-- parse: the brief's parts as values code uses (name, criteria, Never, Bring back, When, Size, Access, Topic).
+- parse: the brief's parts as values code uses (name, criteria, Never, Bring back, When, Size, Access, Topic, and the
+  optional Message plan in the person's words or the example plan their Message style names).
 - problems: every part still missing or malformed, in plain words ([] when the brief is complete).
 - changed_parts, changed_rows, cost_changes: what an agreed change alters, which sources to check again, and what
   makes it cost more (automate.py add --agreed).
@@ -24,6 +25,7 @@ FIELD = re.compile(r"^\s*([A-Za-z][A-Za-z ]*?)\s*:\s*(.+?)\s*$")
 UNTIL = re.compile(r"\(until (\d{4}-\d{2}-\d{2})\)", re.I)
 PAUSED = re.compile(r"\(paused\)", re.I)
 LINK = re.compile(r"^https?://[^\s/]+")
+LINK_ANYWHERE = re.compile(r"[a-z][a-z0-9+.-]*://", re.I)
 ACTOR = re.compile(r"^[A-Za-z0-9][\w.-]*/[\w.-]+$")
 # The Access columns, in their first order: a table without a header row of these names is read in this order.
 ACCESS_COLUMNS = ("source", "link", "way", "query", "actor")
@@ -124,7 +126,7 @@ def parse(text: str, day: datetime.date = None) -> dict:
             times.append({"hour": int(match.group(1)), "minute": int(match.group(2)), "days": days})
     topic = found.get("Topic", "").strip()
     asked = " ".join(found.get("Message style", "").split()).lower().rstrip(".")
-    style = asked.split()[0] if asked else auto["message_style"]  # a name not in message_styles is named by check
+    style = asked.split()[0] if asked else auto["message_plan"]  # a name not in message_plans is named by check
     access = access_rows(found.get("Access", ""))
     return {
         "name": name.group(1).strip() if name else "",
@@ -135,6 +137,7 @@ def parse(text: str, day: datetime.date = None) -> dict:
                      for row in brief_gate.table_rows(found.get("Worth it", "")) if len(row) >= 2],
         "never": never_entries(found.get("Never", ""), day),
         "style": style,
+        "plan": " ".join(found.get("Message plan", "").split()),
         "always": [line.lstrip("- ").strip().lower() for line in _lines(found.get("Always list", ""))],
         "count": _int(bring.get("count"), 0),
         "minimum_score": float(bring["minimum score"]) if _number(bring.get("minimum score")) else float(
@@ -214,11 +217,29 @@ def problems(text: str) -> list:
             missing.append(f"Access: {who}: Actor must be an Apify actor's name, such as apidojo/tweet-scraper")
         if row["actor"] and row["way"] not in ("auto", "apify"):
             missing.append(f"Access: {who}: an Actor is used only with way auto or apify")
-    if brief["style"] not in auto["message_styles"]:
-        missing.append(f"Message style: {brief['style']} is not one of {', '.join(auto['message_styles'])}")
+    if brief["style"] not in auto["message_plans"]:
+        missing.append(f"Message style: {brief['style']} is not one of {', '.join(auto['message_plans'])} (or write "
+                       f"the person's own Message plan instead)")
+    missing.extend(_plan_problems(found.get("Message plan", ""), template, auto))
     if "hub" not in brief["report_to"].lower():
         missing.append('Report to: "hub notice" (the only way this version reports)')
     return missing
+
+
+def _plan_problems(plan: str, template: str, auto: dict) -> list:
+    """The optional Message plan: a few lines of plain words (no code, table or web address), at most
+    message_plan_chars, and not the template's own explanation left in."""
+    if not plan:
+        return []
+    if plan == brief_gate.parts(template).get("Message plan"):
+        return ["Message plan: still the template's explanation; write the person's plan in their words, or leave the "
+                "part out for the default"]
+    found = []
+    if len(plan) > auto["message_plan_chars"]:
+        found.append(f"Message plan: {len(plan)} characters, at most {auto['message_plan_chars']}; say it in a few lines")
+    if "```" in plan or any(line.strip().startswith("|") for line in plan.splitlines()) or LINK_ANYWHERE.search(plan):
+        found.append("Message plan: plain words only (no code, table or web address)")
+    return found
 
 
 def _host(link: str) -> str:

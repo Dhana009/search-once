@@ -117,6 +117,28 @@ class AutomationBriefTest(unittest.TestCase):
         self.assertEqual(automation_brief.size_ceiling("150000 tokens", values), 150000)
         self.assertEqual(automation_brief.size_ceiling("light", values), values["depths"]["light"]["token_ceiling"])
 
+    def test_a_message_plan_is_plain_words_of_a_limited_length(self):
+        # Guards: a plan so long or so technical (code, a table, a web address) that the run's packing step goes wrong
+        # or costs far more than the person was told; the template's own explanation run as someone's plan.
+        limit = settings.load()["automations"]["message_plan_chars"]
+        plan = "One message with all Anthropic and OpenAI items, best first. Every other item its own message."
+        good = EXAMPLE + f"\n## Message plan\n\n{plan}\n"
+        self.assertEqual(check(good)[0], 0, check(good)[1])
+        self.assertEqual(automation_brief.parse(good)["plan"], plan)
+        cases = {"word " * (limit // 5 + 1): "at most", "Put links like https://a.dev first.": "plain words only",
+                 "| a | b |\n|---|---|": "plain words only",
+                 brief.parts(TEMPLATE)["Message plan"]: "still the template's explanation"}
+        for bad, said in cases.items():
+            with self.subTest(said=said):
+                code, out = check(EXAMPLE + f"\n## Message plan\n\n{bad}\n")
+                self.assertEqual(code, 1, out)
+                self.assertIn(said, out)
+
+    def test_the_old_message_style_is_still_checked(self):
+        # Guards: a brief with the old Message style part refused, or a misspelt style run as the default unseen.
+        self.assertEqual(check(EXAMPLE + "\n## Message style\n\ndigest\n")[0], 0)
+        self.assertIn("Message style: digets is not one of", check(EXAMPLE + "\n## Message style\n\ndigets\n")[1])
+
     def test_a_research_brief_is_not_read_as_an_automation(self):
         # Guards: the research gate switched off for research briefs by the new automation check.
         research = (settings.PLUGIN_ROOT / "skills/research/brief-example-good.md").read_text(encoding="utf-8")

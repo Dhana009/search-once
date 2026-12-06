@@ -38,21 +38,28 @@ brief; they know their automation by what it brings them.
 * What can change, skip what they do not raise: what to look for; what to bring more of and what to skip (Never; an
   entry may end "(until YYYY-MM-DD)" or "(paused)"); what matters more (the weights); where to look (add or drop a
   source); when it runs; how many it brings back and the lowest score worth sending; how big a run may be; how the
-  phone messages look (one per item, one grouped digest, or headlines).
+  phone messages are made (the Message plan, in their own words: offer the three examples, one message per item, one
+  grouped digest, or headlines, or their own, such as "one message for all Anthropic and OpenAI items, best first;
+  every other item its own message"; it may also say "always-list items first"). The plan only packs the picks into
+  messages; it never changes which items are picked.
 * For one day only ("tomorrow, just 3"), use `today.json` as `search-once:automations` says; that needs no summary.
 
 ## 4. The agreement
 
 When it is clear, write a short summary in plain words: what changes, and what it costs. Always say the cost: "costs the
 same", or what is more (a bigger run: its dollar stop per run; more runs: per day; a site that needs Apify: their own
-Apify credit, and that the plugin caps it). Ask for their yes. On a change, change the summary and ask again.
+Apify credit, and that the plugin caps it). A change of the message plan costs about 5 to 10k tokens more a run (the
+run writes the messages itself; a guess until the pilot): say so in the summary. Ask for their yes. On a change, change
+the summary and ask again.
 
 ## 5. On yes, change it
 
 1. Copy the brief `show` named to a new file outside the automations folder (the research folder, beside its
    briefings, as `<name>-brief-change.md`) and make the agreed change there. You decide the details: a new criterion
    gets a weight from 1 to 3 by how strongly they said it; a "less of" becomes a short Never line in plain words; a new
-   source gets a Link (or a Query for a plain topic) and Way `auto` unless they asked for one.
+   source gets a Link (or a Query for a plain topic) and Way `auto` unless they asked for one; a message plan becomes
+   the `## Message plan` part in their words, a few plain lines with no web address (it replaces a Message style
+   part: remove that one).
 2. `"<python>" "<plugin>/scripts/brief.py" check <the copy>` until it says complete.
 3. `automate.py add <the copy> --agreed "<the summary they said yes to>"`. The agreement is the approval: it stays on,
    keeps the list of items already sent, and the change is recorded in the automation's `changes.jsonl`. Only new or

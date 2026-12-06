@@ -26,7 +26,7 @@ sources, runs a trial and switches it on.
 4. **When.** The times of day and days of the week. Today an automation starts on a schedule (times); other triggers are not built yet, say so plainly if they ask for one.
 5. **How many and how strict.** How many items to bring back, the lowest score worth sending, the most from one kind, and what matters more (the weights). They can change any of this later, or for one day.
 6. **How big a run may be.** Ultra-light (about 5 minutes, about $0.90 at most) is the default for briefings. Say what a bigger run costs and why they would want one.
-7. **Where it should reach them.** The hub notice; plugboard's relay can carry it to their phone if they have set that up.
+7. **Where it should reach them, and how.** The hub notice; plugboard's relay can carry it to their phone if they have set that up. How the phone messages are made is theirs to say in plain words (the brief's Message plan): offer the three examples (one message per item so they can reply to one, the default; one digest grouped by kind; headlines) or their own, such as "one message for all Anthropic and OpenAI items, best first; every other item its own message". Writing the messages by their plan costs about 5 to 10k tokens more a run; say so in the summary.
 
 ## What the system can do (so you offer only real things)
 

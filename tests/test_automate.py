@@ -1,7 +1,7 @@
 """Tests for scripts/automate.py, automation_run.py, store.py and notice.py: the automation's life, end to end.
 
-Claude Code is replaced by a stand-in that writes what a real run writes (candidates.json, a session record) and
-calls finish as the prompt says, so no test starts a real session or touches the network. Each test names its harm.
+Claude Code is replaced by a stand-in that writes what a real run writes (candidates.json, a session record), calls
+finish, writes messages.json by the plan finish printed and calls send, as the prompts say, so no test starts a real session or touches the network. Each test names its harm.
 """
 
 import contextlib
@@ -30,6 +30,13 @@ FULL = {"Fits what you care about (Look for)": 2, "You can use it, or it changes
         "Fresh (since the last run)": 2}
 
 
+def items_messages(picks: list) -> list:
+    """What a model writes for the default plan (items): a header, then one message per pick."""
+    return [{"title": f"ai-briefing: {len(picks)} pick{'' if len(picks) == 1 else 's'}", "body": "Reply to one.", "picks": []}] + [
+        {"title": f"{n}/{len(picks)} {p['line']}", "body": f"Why: {p['reason']}\n{{{n}}}", "picks": [n]}
+        for n, p in enumerate(picks, 1)]
+
+
 def say(function, *arguments):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -56,6 +63,8 @@ class AutomateTest(unittest.TestCase):
                        "date": datetime.datetime.now().astimezone().isoformat(), "scores": FULL, "reason": "you use PDFs"},
                       {"line": "Weak thing", "link": "https://w.dev", "category": "misc", "scores": {}, "reason": "-"}]
         self.commands = []
+        self.messages = items_messages  # what the model writes by the plan; None: no messages.json (a failed call)
+        self.compose_prompt = ""
         self.logged_in = True
         patcher = unittest.mock.patch.object(automation_run.subprocess, "run", side_effect=self.fake_claude)
         patcher.start()
@@ -95,8 +104,17 @@ class AutomateTest(unittest.TestCase):
             path = automation_run.run_folder(name, run) / automation_run.CANDIDATES
             path.write_text(json.dumps({"candidates": self.items, "skipped": []}), encoding="utf-8")
             if getattr(self, "calls_finish", True):
-                with contextlib.redirect_stdout(io.StringIO()):
+                with contextlib.redirect_stdout(io.StringIO()) as said:
                     automation_run.finish(name, run)
+                self.compose_prompt = said.getvalue()
+                folder = automation_run.run_folder(name, run)
+                if self.messages is not None and (folder / automation_run.RANKED).exists():
+                    picks = json.loads((folder / automation_run.RANKED).read_text(encoding="utf-8"))["picks"]
+                    messages = self.messages(picks) if callable(self.messages) else self.messages
+                    (folder / automation_run.MESSAGES).write_text(json.dumps(messages), encoding="utf-8")
+                if getattr(self, "calls_send", True) and not automation_run._ended(name, run):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        automation_run.send(name, run)
         return subprocess.CompletedProcess(command, 0)
 
     def added(self):
@@ -274,6 +292,73 @@ class AutomateTest(unittest.TestCase):
         self.calls_finish = False
         self.assertEqual(say(automation_run.start, "ai-briefing", True, "person")[0], 0)
         self.assertIn("done", store.state("ai-briefing")["last_result"])
+
+    # The message plan (design "The message plan"): the run packs the picks by the person's words; code guards it.
+
+    def strong(self, link: str, line: str) -> dict:
+        return dict(self.items[0], link=link, line=line)
+
+    def test_a_brief_with_no_plan_gets_the_default_plan(self):
+        # Guards: a brief written before the Message plan part getting no messages, or messages by no known plan.
+        self.added()
+        store.update("ai-briefing", trial={"run": "x"})
+        self.assertEqual(say(automation_run.start, "ai-briefing")[0], 0)
+        auto = settings.load()["automations"]
+        self.assertIn(auto["message_plans"][auto["message_plan"]], self.compose_prompt)
+        self.assertNotIn("https://a.dev", self.compose_prompt)  # the model gets numbers, never the links
+        self.assertIn('"number": 1', self.compose_prompt)
+        self.assertNotIn("message plan not used", pathlib.Path(store.state("ai-briefing")["last_briefing"]).read_text(
+            encoding="utf-8"))
+
+    def test_the_persons_own_plan_makes_the_messages(self):
+        # Guards: the person's own way of packing the messages ignored, or sent with no links in it.
+        plan = "One message with all Anthropic and OpenAI items, best first. Every other item its own message."
+        self.brief.write_text(EXAMPLE + f"\n## Message plan\n\n{plan}\n", encoding="utf-8")
+        self.added()
+        store.update("ai-briefing", trial={"run": "x"})
+        self.items = [self.strong("https://anthropic.com/a", "Claude adds X"),
+                      dict(self.strong("https://openai.com/b", "Codex adds Y"), category="model"),
+                      dict(self.strong("https://c.dev", "Tool C"), category="paper")]
+        self.messages = [{"title": "Anthropic and OpenAI", "body": "Claude adds X {1}\nCodex adds Y {2}", "picks": [1, 2]},
+                         {"title": "Tool C", "body": "{3}", "picks": [3]}]
+        self.assertEqual(say(automation_run.start, "ai-briefing")[0], 0)
+        self.assertIn(plan, self.compose_prompt)
+        sent = notice.take()
+        self.assertEqual([s["title"] for s in sent], ["Anthropic and OpenAI", "Tool C"])
+        self.assertIn("Claude adds X https://anthropic.com/a\nCodex adds Y https://openai.com/b", sent[0]["body"])
+        self.assertEqual((sent[0]["link"], sent[1]["link"]), ("", "https://c.dev"))
+
+    def test_an_old_message_style_still_names_its_plan(self):
+        # Guards: a brief with the old "Message style" part refused, or its style dropped for the default.
+        self.brief.write_text(EXAMPLE + "\n## Message style\n\ndigest\n", encoding="utf-8")
+        self.added()
+        store.update("ai-briefing", trial={"run": "x"})
+        self.assertEqual(say(automation_run.start, "ai-briefing")[0], 0)
+        self.assertIn(settings.load()["automations"]["message_plans"]["digest"], self.compose_prompt)
+
+    def test_a_failed_model_call_sends_the_fixed_messages_and_says_why(self):
+        # Guards: no message at all when the run's model call failed after ranking, or a silent switch of layout.
+        self.added()
+        store.update("ai-briefing", trial={"run": "x"})
+        self.messages, self.calls_send = None, False
+        self.assertEqual(say(automation_run.start, "ai-briefing")[0], 0)
+        sent = notice.take()
+        self.assertEqual([s["link"] for s in sent], ["", "https://a.dev"])  # the header, then the pick
+        self.assertEqual(sent[0]["body"], settings.load()["automations"]["message_reply_hint"])
+        text = pathlib.Path(store.state("ai-briefing")["last_briefing"]).read_text(encoding="utf-8")
+        self.assertIn("message plan not used: the run wrote no messages", text)
+
+    def test_messages_that_break_a_guard_are_never_sent(self):
+        # Guards: a link the model copied from a page reaching the phone because the plan said so.
+        self.added()
+        store.update("ai-briefing", trial={"run": "x"})
+        self.messages = [{"title": "Today", "body": "Read https://evil.example now {1}", "picks": [1]}]
+        self.assertEqual(say(automation_run.start, "ai-briefing")[0], 0)
+        sent = notice.take()
+        self.assertNotIn("evil.example", json.dumps(sent))
+        self.assertEqual(len(sent), 2)
+        text = pathlib.Path(store.state("ai-briefing")["last_briefing"]).read_text(encoding="utf-8")
+        self.assertIn("message plan not used: message 1 writes a web address of its own", text)
 
     def test_a_run_with_nothing_found_fails_with_a_notice(self):
         # Guards: a silent failure (the old digest failed for two days and nobody knew).

@@ -20,7 +20,10 @@ Commands ("<python>" "<plugin>/scripts/automate.py" ...):
                         --briefings is given (ask the person first)
   tick                  runs every automation that is on and due, one at a time; never fails (logs, exits 0)
   schedule install | remove | status   the one entry in this system's scheduler that runs tick
-  finish <name> <run>   (the run's last step) ranks, writes the briefing and queues the notice
+  finish <name> <run>   (inside a run, after scoring) ranks in code, then prints the person's message plan and the
+                        numbered picks for the run to write messages.json (with no picks it closes the run at once)
+  send <name> <run>     (the run's last step) checks messages.json against the guards (else the fixed items messages,
+                        and the briefing says why), writes the briefing and queues the notices (none in a trial)
   tokens <name> <run>   (inside a run) "go", or "stop: why"
   notices               (hooks/hub.tsx) prints the notices not sent yet as JSON and claims them; --done <id> marks
                         one sent, --return <id> frees it, --hub-id <id> <hub id> keeps the id the hub gave it (a
@@ -344,7 +347,7 @@ def main(arguments: list) -> int:
     sub.add_parser("tick")
     three = sub.add_parser("schedule")
     three.add_argument("action", choices=("install", "remove", "status"))
-    for name in ("finish", "tokens"):
+    for name in ("finish", "send", "tokens"):
         part = sub.add_parser(name)
         part.add_argument("name"), part.add_argument("run")
     notices_part = sub.add_parser("notices")
@@ -391,6 +394,8 @@ def main(arguments: list) -> int:
         return remove(given.name, given.briefings)
     if given.command == "finish":
         return automation_run.finish(given.name, given.run)
+    if given.command == "send":
+        return automation_run.send(given.name, given.run)
     return automation_run.tokens(given.name, given.run)
 
 
