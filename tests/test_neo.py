@@ -1,4 +1,4 @@
-"""Tests for BrowserOS neo in an unattended run: scripts/neo.py, neo_guard.py, and how a run gets neo.
+"""Tests for BrowserOS neo in an unattended run: scripts/neo.py, neo_guard.py, and that a run's model never gets neo.
 
 No test opens a browser: neo's settings are a file in a temporary config folder, and "running" is a socket that
 listens or not. Each test names the harm it guards.
@@ -103,23 +103,14 @@ class NeoTest(unittest.TestCase):
         with unittest.mock.patch.object(sys, "stdin", io.StringIO(json.dumps(call("act", page=1)))):
             self.assertEqual(neo_guard.main(), 0)
 
-    def test_a_run_gets_neo_alone_and_only_its_reading_tools(self):
-        # Guards: a run with neo getting every MCP server the person has, or neo's acting tools.
+    def test_the_runs_model_never_gets_neo(self):
+        # Guards: a planted line in a page driving the person's signed-in browser through the run's model (code reads
+        # neo's pages before the run now, so the model needs no browser at all).
         self.connect()
-        out = automation_run.run_folder("a", "r1")
-        out.mkdir(parents=True)
-        command = automation_run.command("a", "r1", "s", BRIEF, with_neo=True)
+        command = automation_run.command("a", "r1", "s", BRIEF)
         self.assertIn("--strict-mcp-config", command)
-        config = json.loads(pathlib.Path(command[command.index("--mcp-config") + 1]).read_text(encoding="utf-8"))
-        self.assertEqual(list(config["mcpServers"]), ["browseros-neo"])
-        tools = command[command.index("--allowedTools") + 1].split(",")
-        given = sorted(t for t in tools if t.startswith("mcp__"))
-        self.assertEqual(given, sorted("mcp__browseros-neo__" + t for t in
-                                       ("tabs", "navigate", "read", "snapshot", "screenshot")))
-        self.assertIn("signed in", command[2])  # the account is checked before an account page is read
-        plain = automation_run.command("a", "r1", "s", BRIEF, with_neo=False)
-        self.assertNotIn("--mcp-config", plain)
-        self.assertFalse([t for t in plain[plain.index("--allowedTools") + 1].split(",") if t.startswith("mcp__")])
+        self.assertNotIn("--mcp-config", command)
+        self.assertFalse([t for t in command[command.index("--allowedTools") + 1].split(",") if t.startswith("mcp__")])
         self.assertEqual(json.loads(neo.run_env(BRIEF)[neo.SITES_ENV]), ["x.com", "x.ai"])
 
     def test_neo_not_running_skips_its_sources_and_says_so(self):
@@ -133,8 +124,12 @@ class NeoTest(unittest.TestCase):
         self.listener.bind(("127.0.0.1", 0))
         self.port = self.listener.getsockname()[1]
         self.connect()
+        def neo_reads(_, link, target):
+            target.write_text("A post about agents, read in neo. " * 20, encoding="utf-8")
+            return ""
         with unittest.mock.patch.object(route, "_plain", return_value="too short"), \
-                unittest.mock.patch.object(route, "_obscura", return_value="not installed"):
+                unittest.mock.patch.object(route, "_obscura", return_value="not installed"), \
+                unittest.mock.patch.object(route.neo_read.Reader, "read", neo_reads):
             found = route.read_all("a", automation_run.run_folder("a", "r3"), BRIEF)
         self.assertEqual([f["route"] for f in found], ["neo", "neo"])  # auto falls to neo in a run that may use it
 

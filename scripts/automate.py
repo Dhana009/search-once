@@ -207,8 +207,8 @@ def check(name: str) -> int:
         elif one["route"] == "apify":
             print(f"ready: {source} by Apify (key found, budget left; the trial runs it, at most "
                   f"${settings.load()['apify']['run_cap_usd']:g})")
-        elif one["route"] == route.NEO:
-            print(f"neo: {source} (read in BrowserOS neo by the run)")
+        elif one["route"] == "neo":
+            print(f"ready: {source} by BrowserOS neo (running; the run reads it before it starts)")
         elif one["route"]:
             print(f"reached: {source} by {one['route']}")
         else:

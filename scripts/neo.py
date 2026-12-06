@@ -1,15 +1,12 @@
 """BrowserOS neo for an unattended run, read only (design automations.md, section 5).
 
-An automation whose Access names neo gets, for that run only: an --mcp-config with neo alone (with
---strict-mcp-config), only neo's reading tools in --allowedTools (open a tab, go to a page, read, snapshot,
-screenshot; never click, type, fill or run page code), and the site guard (neo_guard.py), which refuses neo going to
-any site not named in the brief's Access, and any tab the run did not open itself (owned).
+Code reads an automation's neo pages before its run (neo_read.py); the run's model gets no browser. The site guard
+(neo_guard.py) stays as a second lock for any neo call in a run's environment: it refuses neo going to any site not
+named in the brief's Access, any tool that acts, and any tab the run did not open itself (owned).
 
 What is in this file:
 - server: neo's entry in the person's Claude Code MCP settings (<config>/.claude.json, user scope), or None.
 - running: whether neo answers at its address now (a source read by neo is skipped when it does not).
-- mcp_config: writes <run folder>/neo-mcp.json with neo alone; gives its path.
-- tools: the reading tools, as --allowedTools names.
 - sites: the hosts the guard lets neo open (every link in Access), and SITES_ENV, how the run passes them on.
 """
 
@@ -25,7 +22,6 @@ import login_folder
 import settings
 
 SITES_ENV = "SEARCH_ONCE_NEO_SITES"
-CONFIG = "neo-mcp.json"
 
 
 def _values() -> dict:
@@ -72,13 +68,6 @@ def why_not() -> str:
     return ""
 
 
-def mcp_config(run_folder: pathlib.Path) -> pathlib.Path:
-    """<run folder>/neo-mcp.json with neo alone, for claude -p --mcp-config."""
-    path = run_folder / CONFIG
-    path.write_text(json.dumps({"mcpServers": {_values()["server"]: server()}}, indent=1) + "\n", encoding="utf-8",
-                    newline="\n")
-    return path
-
 
 def owned(call: dict, add: bool = False) -> list:
     """Page ids (text) of the tabs this session's run opened; add=True first records the one in this call's answer."""
@@ -93,10 +82,6 @@ def owned(call: dict, add: bool = False) -> list:
 def prefix() -> str:
     return f"mcp__{_values()['server']}__"
 
-
-def tools() -> list:
-    """neo's reading tools as --allowedTools names."""
-    return [prefix() + name for name in _values()["reading_tools"]]
 
 
 def sites(brief: dict) -> list:

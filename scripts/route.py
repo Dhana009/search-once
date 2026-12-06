@@ -3,12 +3,17 @@
 The person names a source, not a tool. Way auto tries, in order, and stops at the first that gives real text:
   1 web      a plain read (Scrapling, as save.py reads a page)            free
   2 obscura  Obscura, only if the person installed it                     free
-  3 neo      BrowserOS neo, read only, only in a run that may use it (a brief with a neo row); the run's model
-             reads it with neo's reading tools, so code only says so                                free
+  3 neo      BrowserOS neo, read only, only in a run that may use it (a brief with a neo row); code reads the page
+             in neo (neo_read.py), checking the signed-in account once per site                    free
   4 apify    one named Apify actor, only with the key file and budget left (apify.py)      the person's credit
+After a step reads a page, its text must hold real text (page_text.py: at least automations.min_real_chars once
+links, images and data: URIs are dropped); an empty read counts as failed and the next step is tried, so a footer-only
+or image-only page is never taken, nor remembered. A site in automations.sites (site_ways.py) has its own plain read (a
+YouTube channel's feed, a YouTube search listed by yt-dlp, a subreddit's feed) and may set its own steps. A Query row
+with no Link whose Source starts with a word in automations.query_links (such as "YouTube:") is read as that link.
 A pinned Way (web, obscura, neo or apify) tries that step alone. A site that shows its content only to a signed-in
-person (automations.login_hosts) skips the two free reads: they give a sign-in page that can pass for real text. A row with a Query and no Link is a plain topic: the
-run searches it with WebSearch, no step reads it.
+person (automations.login_hosts) skips the two free reads: they give a sign-in page that can pass for real text. Any other row with a Query and no Link is a plain
+topic: the run searches it with WebSearch, no step reads it.
 
 routes.json (in the automation's folder) keeps each source's working step, so the next run starts there; once every
 automations.route_retry_days it tries the cheaper steps again. A source no step reads is skipped, and why goes to the
@@ -31,8 +36,11 @@ import urllib.parse
 import apify
 import browser_page
 import neo
+import neo_read
+import page_text
 import save
 import settings
+import site_ways
 import speech
 import store
 
@@ -41,7 +49,6 @@ LABELS = {"web": "plain read", "obscura": "Obscura", "neo": "neo", "apify": "Api
 ROUTES = "routes.json"
 SOURCES = "sources.md"
 SKIPPED = "route-skipped.json"
-NEO = "neo"  # the step code cannot take: the run's model reads it with neo's tools
 
 
 def _key(row: dict) -> str:
@@ -71,15 +78,17 @@ def order(row: dict, known: dict, today: datetime.date, retry_days: int) -> list
     way = row.get("way") or "auto"
     if way != "auto":
         return [way]
+    site = site_ways.entry(row.get("link", ""))
+    steps = [step for step in (site or {}).get("steps") or STEPS if step in STEPS]
     route = (known or {}).get("route")
     try:
         tried = datetime.date.fromisoformat((known or {}).get("cheaper_tried", ""))
     except ValueError:
         tried = None
-    if route not in STEPS or tried is None or (today - tried).days >= retry_days:
-        return list(STEPS)
+    if route not in steps or tried is None or (today - tried).days >= retry_days:
+        return steps
     # Start at the step that worked; if it fails, the rest in the usual order.
-    return [route] + [step for step in STEPS if step != route]
+    return [route] + [step for step in steps if step != route]
 
 
 def is_video(link: str) -> bool:
@@ -89,13 +98,20 @@ def is_video(link: str) -> bool:
     return any(site.startswith(prefix) for prefix in settings.load()["speech"]["video_sites"])
 
 
-def _plain(link: str, target: pathlib.Path, paid: bool = True) -> str:
-    """Step 1: why a plain read gave no real text, or "" when target holds it. A video's plain read is its captions,
+def _plain(link: str, target: pathlib.Path, paid: bool = True, source: str = "") -> str:
+    """Step 1: why a plain read gave no real text, or "" when target holds it. A site in automations.sites is read its
+    own cheap way (site_ways.py). A video's plain read is its captions,
     else its speech transcribed on this computer, counted against the run's minutes (a ledger in the run folder;
     a check, which has no run folder, keeps no ledger)."""
     problem = save.address_problem(link, [])
     if problem:
         return problem
+    site = site_ways.entry(link)
+    if site:
+        try:
+            return site_ways.read(site, link, source or link, target)
+        except Exception as error:  # noqa: BLE001 - one source must not stop the others
+            return f"the read failed ({error.__class__.__name__})"
     if is_video(link):
         save.NOTE = ""
         try:
@@ -123,9 +139,10 @@ def _obscura(link: str, target: pathlib.Path) -> str:
     return save.is_real(target.read_text(encoding="utf-8", errors="replace"))
 
 
-def try_step(step: str, row: dict, target: pathlib.Path, may_neo: bool, who: str, paid: bool) -> str:
-    """One step for one row: "" when target now holds its text (or, unpaid, the step is ready), NEO when the run's
-    model is to read it with neo, else why it did not work."""
+def try_step(step: str, row: dict, target: pathlib.Path, may_neo: bool, who: str, paid: bool,
+             reader: neo_read.Reader = None) -> str:
+    """One step for one row: "" when target now holds its text (or, unpaid, the step is ready), else why it did not
+    work."""
     link = row.get("link", "")
     if step in ("web", "obscura", "neo") and not link:
         return "no link to open"
@@ -133,15 +150,18 @@ def try_step(step: str, row: dict, target: pathlib.Path, may_neo: bool, who: str
         # Its free read gives only a sign-in page, which can pass for real text (linkedin.com did, 2026-12-06).
         return "this site shows its content only to a signed-in person"
     if step == "web":
-        return _plain(link, target, paid)
+        return _plain(link, target, paid, row.get("source", ""))
     if step == "obscura":
         return _obscura(link, target)
     if step == "neo":
-        if NEO not in settings.load()["automations"]["ways_now"]:
+        if "neo" not in settings.load()["automations"]["ways_now"]:
             return "a later version"
         if not may_neo:
             return "not used by this automation (no neo row in Access)"
-        return neo.why_not() or NEO
+        why = neo.why_not()
+        if why or not paid:
+            return why
+        return (reader or neo_read.Reader()).read(link, target)
     text, why = apify.read(row, who, paid)
     if why or not paid:
         return why
@@ -160,17 +180,21 @@ def _slug(number: int, row: dict) -> str:
     return f"{number:02d}-{words}.md"
 
 
-def read_rows(name: str, brief: dict, folder: pathlib.Path, today: datetime.date, paid: bool = True) -> list:
+def read_rows(name: str, brief: dict, folder: pathlib.Path, today: datetime.date, paid: bool = True,
+              reader: neo_read.Reader = None) -> list:
     """Each Access row by its steps; gives one result per row: {"row", "route", "file", "why"}.
 
-    route is the step that worked, "neo" when the run's model is to read it, "search" for a plain topic, or "" when
-    skipped (then why says, step by step, what each tried gave). routes.json is updated from what worked."""
+    route is the step that worked, "search" for a plain topic, or "" when skipped (then why says, step by step, what
+    each tried gave). A step that read an empty page has failed. routes.json is updated from what worked."""
     values = settings.load()["automations"]
     may_neo = any(r.get("way") == "neo" for r in brief["access"])
     routes = remembered(name)
     results = []
+    reader = reader or neo_read.Reader()
     folder.mkdir(parents=True, exist_ok=True)
     for number, row in enumerate(brief["access"], start=1):
+        if site_ways.query_link(row):
+            row = dict(row, link=site_ways.query_link(row))
         if not row.get("link") and row.get("query"):
             results.append({"row": row, "route": "search", "file": "", "why": ""})
             continue
@@ -178,16 +202,20 @@ def read_rows(name: str, brief: dict, folder: pathlib.Path, today: datetime.date
         steps = order(row, known, today, int(values["route_retry_days"]))
         target, tried, route = folder / _slug(number, row), [], ""
         for step in steps:
-            why = try_step(step, row, target, may_neo, name, paid)
-            if why == NEO or not why:
+            why = try_step(step, row, target, may_neo, name, paid, reader)
+            if not why and paid and not (step == "web" and site_ways.entry(row.get("link", ""))):
+                # A site's own way (a feed, a listing) gave items or said why not; a page read must hold real text.
+                why = page_text.why_empty(target.read_text(encoding="utf-8", errors="replace")
+                                          if target.is_file() else "")
+            if not why:
                 route = step
                 break
             target.unlink(missing_ok=True)
             tried.append(f"{LABELS[step]}: {why}")
-        results.append({"row": row, "route": route, "file": target.as_posix() if route and paid and route != NEO
-                        and target.is_file() else "", "why": "; ".join(tried) if not route else ""})
-        # Only a step code saw work is remembered (never neo, which the model reads, nor an Apify step only checked).
-        if route in ("web", "obscura") or (route == "apify" and paid):
+        results.append({"row": row, "route": route, "file": target.as_posix() if route and paid and target.is_file()
+                        else "", "why": "; ".join(tried) if not route else ""})
+        # Only a step code saw work is remembered (never one only checked, as in automate.py check).
+        if paid and route in STEPS:
             if (row.get("way") or "auto") == "auto":
                 entry = dict(known, route=route, worked=today.isoformat())
                 if steps[0] == STEPS[0]:  # this read began at step 1: the cheaper steps were tried today
@@ -217,19 +245,20 @@ def read_all(name: str, run_folder: pathlib.Path, brief: dict, today: datetime.d
     """Reads every source for a run: files in <run>/sources/, the list in sources.md, the skipped in
     route-skipped.json. Gives the results (read_rows)."""
     today = today or datetime.date.today()
-    results = read_rows(name, brief, run_folder / "sources", today)
+    reader = neo_read.Reader()
+    results = read_rows(name, brief, run_folder / "sources", today, reader=reader)
     limit = settings.load()["automations"]["source_chars"]
     for one in results:  # a page is cut to its first source_chars, so no one page uses the run's whole budget
-        if one.get("file") and one["route"] not in ("search", NEO):
+        if one.get("file") and one["route"] != "search":
             trim(pathlib.Path(one["file"]), limit)
     lines = ["# Sources, read by code before the run", ""]
+    lines += [f"BrowserOS neo signed in as {who or 'no account that could be told'} on {site}"
+              for site, who in reader.accounts.items()] + ([""] if reader.accounts else [])
     skipped = []
     for one in results:
         row = one["row"]
         if one["route"] == "search":
             lines.append(f"- {row['source']}: a topic to search with WebSearch: {row['query']}")
-        elif one["route"] == NEO:
-            lines.append(f"- {row['source']}: read it with BrowserOS neo's reading tools: {row['link']}")
         elif one["route"]:
             lines.append(f"- {row['source']} ({one['route']}): {one['file']}")
         else:

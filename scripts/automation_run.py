@@ -10,12 +10,13 @@ What is in this file:
   run log and queues the notices. A run that ends before send, or before finish, is closed in code the same way.
 - tokens: the run's tokens so far from Claude Code's records of its session, "go" or "stop" at the ceiling or the cap.
 
-Before the session, code reads every source in Access by its route (route.py: a plain read, Obscura, Apify; design
-4c) into the run folder and lists them in sources.md; a source no route reads goes to the briefing's Skipped line.
+Before the session, code reads every source in Access by its route (route.py: a plain read, Obscura, BrowserOS neo,
+Apify; design 4c) into the run folder and lists them in sources.md; a source no route reads goes to the briefing's
+Skipped line with why.
 The model searches, reads those files and scores each item it found (candidates.json); everything after that is code,
-so a run cannot skip the ranking, the seen list or the briefing's shape. A run gets the logged-in browser only when
-sources.md hands it a source to read with neo: then neo alone (--mcp-config, --strict-mcp-config), only neo's reading
-tools, and the site guard (neo_guard.py, through SEARCH_ONCE_NEO_SITES). The person's login folder is passed to claude -p (login_folder.py); a run that says
+so a run cannot skip the ranking, the seen list or the briefing's shape. The run's model never gets the logged-in
+browser (--strict-mcp-config with no MCP config): code reads neo's pages before it starts (neo_read.py), because a
+model handed neo pages read none of them in the trial of 2026-12-06. The person's login folder is passed to claude -p (login_folder.py); a run that says
 "Not logged in" ends stopped with what to do, never silently.
 """
 
@@ -58,14 +59,6 @@ PROMPT = (
     "written, never with cd or chained: tokens: \"{python}\" \"{plugin}/scripts/automate.py\" tokens {name} {run} ; "
     "finish: \"{python}\" \"{plugin}/scripts/automate.py\" finish {name} {run}")
 
-NEO_PROMPT = (
-    " BrowserOS neo, the person's signed-in browser, is yours for the sources sources.md says to read with it, read "
-    "only: open your own tab (tabs, action new, with its link), read it with read or snapshot, and never click, type, "
-    "fill or close anything; open no site that is not in Access. Before reading a page that shows an account's own "
-    "content (a home feed, notifications, messages, a signed-in search), first check which account is signed in "
-    "(snapshot the page's account menu or profile link) and add \"neo signed in as <account>\" to skipped; if no "
-    "account is signed in, the page asks to sign in, or the account cannot be told, read nothing there and add why "
-    "to skipped.")
 
 
 def _rule(path) -> str:
@@ -258,7 +251,7 @@ def send(name: str, run: str) -> int:
     return 0
 
 
-def command(name: str, run: str, session: str, brief: dict, with_neo: bool = False) -> list:
+def command(name: str, run: str, session: str, brief: dict) -> list:
     """The headless Claude Code command for one automation run."""
     import run as research_run  # here: run.py imports this file
     values = settings.load()
@@ -272,15 +265,11 @@ def command(name: str, run: str, session: str, brief: dict, with_neo: bool = Fal
     tools += [f"WebFetch(domain:{host})" for host in domains]
     ceiling = brief["ceiling"]
     budget = round(ceiling / 1_000_000 * values["automations"]["usd_per_million"], 2)
-    if with_neo:
-        tools += neo.tools()
     prompt = PROMPT.format(name=name, run=run, brief=store.brief_path(name).as_posix(),
                            seen=(folder / "seen.json").as_posix(), domains=", ".join(domains) or "none",
                            sources=(out / route.SOURCES).as_posix(),
                            candidates=(out / CANDIDATES).as_posix(), python=python, plugin=plugin)
-    prompt += NEO_PROMPT if with_neo else ""
-    extra = ["--mcp-config", neo.mcp_config(out).as_posix()] if with_neo else []
-    return [values["timer"]["claude_command"], "-p", prompt, "--session-id", session, *extra,
+    return [values["timer"]["claude_command"], "-p", prompt, "--session-id", session,
             "--max-budget-usd", str(budget), "--model", values["models"]["coordinator"]["model"],
             "--effort", values["models"]["coordinator"]["effort"],
             "--permission-mode", values["timer"]["permission_mode"], "--strict-mcp-config",
@@ -324,10 +313,8 @@ def start(name: str, trial: bool = False, by: str = "timer", now: datetime.datet
     if why:  # before any source is read: a logged-out run spends no Apify money
         _end_log(name, run, "stopped", why, None)
         return _fail(name, why, "Then run it again: automate.py run " + name, run)
-    with_neo = False
     try:
-        with_neo = any(one["route"] == route.NEO for one in route.read_all(name, run_folder(name, run), brief,
-                                                                            now.date()))
+        route.read_all(name, run_folder(name, run), brief, now.date())
     except Exception as error:  # noqa: BLE001 - the run can still search; the briefing names what went wrong
         (run_folder(name, run) / route.SKIPPED).write_text(json.dumps(
             [f"the sources could not be read before the run ({error.__class__.__name__}: {error})"]) + "\n",
@@ -335,7 +322,7 @@ def start(name: str, trial: bool = False, by: str = "timer", now: datetime.datet
     output = run_folder(name, run) / "claude-output.log"
     try:
         with output.open("w", encoding="utf-8") as out:
-            done = subprocess.run(command(name, run, session, brief, with_neo), stdout=out, stderr=subprocess.STDOUT,
+            done = subprocess.run(command(name, run, session, brief), stdout=out, stderr=subprocess.STDOUT,
                                   cwd=store.folder(name), timeout=values["automations"]["timeout_minutes"] * 60,
                                   check=False, env=neo.run_env(brief))
     except subprocess.TimeoutExpired:

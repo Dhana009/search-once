@@ -17,6 +17,7 @@ import route  # noqa: E402
 import settings  # noqa: E402
 
 DAY = datetime.date(2026, 12, 6)
+REAL = "A person explains how their agent reads pages and what it found. " * 10  # real text past min_real_chars
 
 
 def row(source, link="https://a.dev/", way="auto", query="", actor=""):
@@ -52,7 +53,7 @@ class RouteTest(unittest.TestCase):
         def read(link, target, *_):
             self.tried.append((step, link))
             if link in self.works.get(step, ()):
-                target.write_text("real text", encoding="utf-8")
+                target.write_text(REAL, encoding="utf-8")
                 return ""
             return "the page is empty or too short"
         return read
@@ -60,7 +61,7 @@ class RouteTest(unittest.TestCase):
     def apify(self, one, who, paid):
         self.tried.append(("apify", one["link"]))
         if one["link"] in self.works.get("apify", ()):
-            return ("", "") if not paid else ("items", "")
+            return ("", "") if not paid else (REAL, "")
         return "", "no Apify key in ~/.config/search-once/apify-key.txt"
 
     def brief(self, *rows):
@@ -109,13 +110,17 @@ class RouteTest(unittest.TestCase):
         # Guards: an unwatched run driving the signed-in browser for an automation that never named it.
         values = settings.load()
         values["automations"]["ways_now"].append("neo")
+        def neo_reads(_, link, target):
+            target.write_text(REAL, encoding="utf-8")
+            return ""
         with unittest.mock.patch.object(route.settings, "load", return_value=values), \
-                unittest.mock.patch.object(route.neo, "why_not", return_value=""):  # neo connected and running
+                unittest.mock.patch.object(route.neo, "why_not", return_value=""), \
+                unittest.mock.patch.object(route.neo_read.Reader, "read", neo_reads):  # neo connected and running
             found = route.read_all("a", self.run, self.brief(row("A")), DAY)
             self.assertIn("neo: not used by this automation", found[0]["why"])
             found = route.read_all("a", self.run, self.brief(row("A"), row("X", "https://x.com/", "neo")), DAY)
         self.assertEqual([f["route"] for f in found], ["neo", "neo"])
-        self.assertIn("BrowserOS neo", (self.run / route.SOURCES).read_text(encoding="utf-8"))
+        self.assertIn("X (neo):", (self.run / route.SOURCES).read_text(encoding="utf-8"))
 
     def test_a_sign_in_site_skips_the_free_reads(self):
         # Guards: LinkedIn's sign-in page taken as the source's text (it passed as real text, 2026-12-06), so the

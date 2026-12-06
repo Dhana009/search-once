@@ -238,7 +238,7 @@
     "x_tolerance": 1
   },
   "apify": {
-    "_about": "Apify, the last way to read a source (design automations.md, 4c; scripts/apify.py). key_file: the person's key alone on one line, the same path under the home folder on every system; never in plugin options, home.json or this file. run_cap_usd: each run's maxTotalChargeUsd. monthly_cap_usd: no run starts when this month's spend (Apify's /v2/users/me/limits) plus run_cap_usd would pass it (a guess: a margin under the free monthly credit). wait_seconds: how long a run is waited for before it is aborted and its items so far kept. max_items: items asked of one run (a guess). item_chars: how much of each item the run reads. usage_tries: how many times (3 s apart) a finished run's cost is read again while Apify still shows 0 (it writes the cost a few seconds late). actors_by_site: the actor a source uses when its Actor column is empty, by its site (host and path start, without www.); inputs: each actor's input, with {query} (the Query column, else the source's name), {link} and {limit}. The four actors and inputs worked on 2026-12-06.",
+    "_about": "Apify, the last way to read a source (design automations.md, 4c; scripts/apify.py). key_file: the person's key alone on one line, the same path under the home folder on every system; never in plugin options, home.json or this file. run_cap_usd: each run's maxTotalChargeUsd. monthly_cap_usd: no run starts when this month's spend (Apify's /v2/users/me/limits) plus run_cap_usd would pass it (a guess: a margin under the free monthly credit). wait_seconds: how long a run is waited for before it is aborted and its items so far kept. max_items: items asked of one run (a guess). item_chars: how much of each item the run reads. usage_tries: how many times (3 s apart) a finished run's cost is read again while Apify still shows 0 (it writes the cost a few seconds late). actors_by_site: the actor a source uses when its Actor column is empty, by its site (host and path start, without www.); inputs: each actor's input, with {query} (the Query column, else the source's name), {link} and {limit}. The four actors and inputs worked on 2026-12-06. reddit.com uses fatihtahta/reddit-scraper-search-fast: 10 posts of a subreddit's top today with titles and links in 28 s for $0.015 (Apify's late-written cost; 2026-12-06); trudax/reddit-scraper-lite opened every post (about 25 s each) and was aborted at 2 minutes for $0.06, and refuses under 10 items.",
     "key_file": "~/.config/search-once/apify-key.txt",
     "api": "https://api.apify.com/v2",
     "run_cap_usd": 0.1,
@@ -255,7 +255,7 @@
       "youtube.com/watch": "pintostudio/youtube-transcript-scraper",
       "youtube.com/shorts": "pintostudio/youtube-transcript-scraper",
       "youtu.be": "pintostudio/youtube-transcript-scraper",
-      "reddit.com": "trudax/reddit-scraper-lite"
+      "reddit.com": "fatihtahta/reddit-scraper-search-fast"
     },
     "inputs": {
       "harvestapi/linkedin-post-search": {
@@ -283,6 +283,13 @@
         "maxItems": "{limit}",
         "maxPostCount": "{limit}",
         "maxComments": 0
+      },
+      "fatihtahta/reddit-scraper-search-fast": {
+        "urls": [
+          "{link}"
+        ],
+        "maxPosts": "{limit}",
+        "scrapeComments": false
       }
     }
   },
@@ -303,7 +310,7 @@
     ]
   },
   "automations": {
-    "_about": "Automations (design automations.md): agents on a schedule that look for information and write a personal briefing. folder: where each automation lives (relative to the person's home folder; never the plugin's data folder, which uninstalling deletes). The brief's template and its version line; optional_parts may be left out. ways: how a source in Access is read (auto: the cheapest that works, design 4c; or one pinned); ways_now: the ones this version runs (a source pinned to another is skipped and the briefing says so). route_retry_days: how often a source remembered on a costlier step tries the cheaper ones again (routes.json). login_hosts: sites known to show their content only to a signed-in person; the brief check says so when one is read auto with no neo row (it will need Apify or be skipped). Ranking (design 4b): each criterion scores 0 to criterion_max; half_life_hours halves an item's score by age; mmr_weight favours relevance over variety; minimum_score and most_per_category are a brief's defaults (guesses, set in the pilot). tick_minutes: how often the system's scheduler runs tick. usd_per_million: the run's dollar stop from its token ceiling, as timer.max_budget_usd. Every number here is a guess until the pilot. source_chars: each saved page is cut to its first this many characters before the run reads it (28 pages of 5 to 280 KB are 2.4 MB, many times a run's budget), a guess. message_plans / message_plan: how a briefing's phone messages are made (scripts/message_plan.py). After ranking, the run's own session packs the picks into messages by a plan in plain words: the brief's own optional Message plan part, else the example plan its Message style part names (items, digest, headlines), else message_plan. The examples are text here, never layouts in code. The guards (each a guess until the pilot): at most max_messages messages, each at most telegram_limit characters (Telegram refuses over 4096; room left for relay's prefix); a brief's Message plan at most message_plan_chars characters. A plan that fails a guard, or a run that wrote none, gets the items plan from fixed code, its header saying message_reply_hint, and the briefing's Skipped line says why. Writing the messages costs about 5 to 10k tokens a run (a guess). relay_mailbox: plugboard relay's mailbox for this plugin (optional; automate.py replies reads it only when it is there, scripts/replies.py). cost_words: an agreed change that costs more (automate.py add --agreed) is refused unless the summary the person agreed has one of these words.",
+    "_about": "Automations (design automations.md): agents on a schedule that look for information and write a personal briefing. folder: where each automation lives (relative to the person's home folder; never the plugin's data folder, which uninstalling deletes). The brief's template and its version line; optional_parts may be left out. ways: how a source in Access is read (auto: the cheapest that works, design 4c; or one pinned); ways_now: the ones this version runs (a source pinned to another is skipped and the briefing says so). route_retry_days: how often a source remembered on a costlier step tries the cheaper ones again (routes.json). login_hosts: sites known to show their content only to a signed-in person; the brief check says so when one is read auto with no neo row (it will need Apify or be skipped). Ranking (design 4b): each criterion scores 0 to criterion_max; half_life_hours halves an item's score by age; mmr_weight favours relevance over variety; minimum_score and most_per_category are a brief's defaults (guesses, set in the pilot). tick_minutes: how often the system's scheduler runs tick. usd_per_million: the run's dollar stop from its token ceiling, as timer.max_budget_usd. Every number here is a guess until the pilot. source_chars: each saved page is cut to its first this many characters before the run reads it (28 pages of 5 to 280 KB are 2.4 MB, many times a run's budget), a guess. message_plans / message_plan: how a briefing's phone messages are made (scripts/message_plan.py). After ranking, the run's own session packs the picks into messages by a plan in plain words: the brief's own optional Message plan part, else the example plan its Message style part names (items, digest, headlines), else message_plan. The examples are text here, never layouts in code. The guards (each a guess until the pilot): at most max_messages messages, each at most telegram_limit characters (Telegram refuses over 4096; room left for relay's prefix); a brief's Message plan at most message_plan_chars characters. A plan that fails a guard, or a run that wrote none, gets the items plan from fixed code, its header saying message_reply_hint, and the briefing's Skipped line says why. Writing the messages costs about 5 to 10k tokens a run (a guess). relay_mailbox: plugboard relay's mailbox for this plugin (optional; automate.py replies reads it only when it is there, scripts/replies.py). cost_words: an agreed change that costs more (automate.py add --agreed) is refused unless the summary the person agreed has one of these words. min_real_chars: a read with fewer characters of real text (links' addresses, images and data: URIs dropped; scripts/page_text.py) came back empty, and the next way is tried (measured 2026-12-06: empty YouTube and Reddit reads 63 to 174, real pages 3,000 and more; 400 is a guess between). sites: each site's own plain read and steps (scripts/site_ways.py): a YouTube channel's RSS feed (its id from the channel page), a YouTube search listed by the plugin's yt-dlp (sp=EgIIAw%3D%3D is YouTube's 'this week' filter: 2 of the 3 results checked were from this week, 2026-12-06; its sort by date gave older ones), a subreddit's RSS feed; Reddit refused this Mac's plain reads that day (403, 429) and Obscura could not open it, while neo read a subreddit's top posts in 1.4 s, so Reddit tries web, neo, then Apify. list_items: how many results yt-dlp lists. query_links: a Query row with no Link whose Source starts with this word is read as this link.",
     "folder": "search-once/automations",
     "relay_mailbox": "~/.claude/plugboard/relay/mail/search-once.jsonl",
     "cost_words": [
@@ -334,7 +341,7 @@
       "apify"
     ],
     "neo": {
-      "_about": "BrowserOS neo in an unattended run, read only (design section 5; scripts/neo.py, neo_guard.py). server: neo's name in the person's Claude Code MCP settings. reading_tools: the only neo tools a run gets (open a tab, go to a page, read, snapshot, screenshot); never act, fill, run, credentials or the rest. connect_seconds: how long to wait for neo to answer before its sources are skipped.",
+      "_about": "BrowserOS neo in an unattended run, read only (design section 5; scripts/neo.py, neo_read.py, neo_guard.py). Code reads neo's pages before the run (neo_read.py): its own tab, wait, read as Markdown, close its tab; the run's model gets no browser. server: neo's name in the person's Claude Code MCP settings. reading_tools: the only neo tools the guard lets a run call (never act, fill, run, credentials or the rest). connect_seconds: how long to wait for neo to answer before its sources are skipped. page_seconds: the longest wait for a page. ready_by_site: what shows a page has loaded (an element), by host; else settle_seconds. read_by_site: the part of the page read (a selector), by host; else the whole page. account_by_site: how the signed-in account is told, once a run, by host: the links in selector, the first matching pattern (group 1 is the account); a site where none matches is not read. Measured 2026-12-06: an X account page reads in about 3 s, about 4,000 characters.",
       "server": "browseros-neo",
       "reading_tools": [
         "tabs",
@@ -343,9 +350,60 @@
         "snapshot",
         "screenshot"
       ],
-      "connect_seconds": 2
+      "connect_seconds": 2,
+      "page_seconds": 15,
+      "settle_seconds": 3,
+      "ready_by_site": {
+        "x.com": "article",
+        "twitter.com": "article",
+        "reddit.com": "shreddit-post"
+      },
+      "read_by_site": {
+        "x.com": "main",
+        "twitter.com": "main",
+        "reddit.com": "main"
+      },
+      "account_by_site": {
+        "x.com": {
+          "selector": "nav[role=navigation]",
+          "pattern": "^https://x\\.com/(?!home$|explore$|notifications$|messages$|search$|settings$|compose/|i/|follower_requests$)([A-Za-z0-9_]{1,15})$"
+        }
+      }
     },
     "route_retry_days": 7,
+    "min_real_chars": 400,
+    "sites": [
+      {
+        "match": "youtube.com/@",
+        "way": "feed",
+        "id_in_page": "<link rel=\"canonical\" href=\"https://www\\.youtube\\.com/channel/([\\w-]+)\"",
+        "feed": "https://www.youtube.com/feeds/videos.xml?channel_id={id}"
+      },
+      {
+        "match": "youtube.com/channel/",
+        "way": "feed",
+        "id_in_link": "/channel/([\\w-]+)",
+        "feed": "https://www.youtube.com/feeds/videos.xml?channel_id={id}"
+      },
+      {
+        "match": "youtube.com/results",
+        "way": "list"
+      },
+      {
+        "match": "reddit.com/r/",
+        "way": "feed",
+        "feed": "{scheme}://{host}{path}.rss{qs}",
+        "steps": [
+          "web",
+          "neo",
+          "apify"
+        ]
+      }
+    ],
+    "list_items": 15,
+    "query_links": {
+      "youtube": "https://www.youtube.com/results?search_query={query}&sp=EgIIAw%3D%3D"
+    },
     "login_hosts": [
       "x.com",
       "twitter.com",
