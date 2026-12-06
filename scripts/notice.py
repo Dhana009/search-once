@@ -48,7 +48,8 @@ def queue(level: str, title: str, body: str, topic: str, url: str = "") -> dict:
            "body": body, "topic": topic, "sent": False}
     if url:
         one["url"] = url
-    kept = [n for n in notices if not n.get("sent")] + [n for n in notices if n.get("sent")][-50:]
+    old_sent = [n["id"] for n in notices if n.get("sent")][-50:]  # keep the order the notices were made in
+    kept = [n for n in notices if not n.get("sent") or n["id"] in old_sent]
     _write(kept + [one])
     return one
 
