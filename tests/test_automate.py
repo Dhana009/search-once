@@ -216,6 +216,8 @@ class AutomateTest(unittest.TestCase):
         self.assertEqual((sent[0]["topic"], sent[0]["level"], sent[0]["title"]),
                          ("search-once.briefing.result", "success", "ai-briefing: 1 pick"))
         self.assertEqual(sent[1]["title"], "1/1 Tool B")
+        # Guards: a phone reply to an item that cannot be tied to its automation and item.
+        self.assertEqual((sent[1]["automation"], sent[1]["link"]), ("ai-briefing", "https://b.dev"))
         self.assertIn("https://b.dev", sent[1]["body"])
         self.assertEqual(notice.take(), [])  # sent once
         self.assertTrue((store.folder("ai-briefing") / "seen.json").exists())  # a real run marks its picks as sent

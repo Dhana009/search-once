@@ -10,6 +10,8 @@ Commands ("<python>" "<plugin>/scripts/automate.py" ...):
                         changes nothing.
   list                  each automation: on or off, next run, last run and its result
   show <name>           (search-once:automation-feedback) where its brief is, its last briefings, its agreed changes
+  replies <name>        (search-once:automation-feedback) the person's phone replies to its items, read from
+                        plugboard relay's mailbox when it is there (replies.py); else "no phone replies yet"
   check <name>          reaches each source in Access once by its route (route.py; Apify: key and budget only, no paid
                         run); names each source no route can read, and why
   run <name> [--trial]  runs it once now; a trial's briefing is shown to the person before "on"
@@ -20,7 +22,9 @@ Commands ("<python>" "<plugin>/scripts/automate.py" ...):
   schedule install | remove | status   the one entry in this system's scheduler that runs tick
   finish <name> <run>   (the run's last step) ranks, writes the briefing and queues the notice
   tokens <name> <run>   (inside a run) "go", or "stop: why"
-  notices               (hooks/hub.tsx) prints the notices not sent yet as JSON and marks them sent
+  notices               (hooks/hub.tsx) prints the notices not sent yet as JSON and claims them; --done <id> marks
+                        one sent, --return <id> frees it, --hub-id <id> <hub id> keeps the id the hub gave it (a
+                        phone reply carries it back)
 
 Exit 0 on success. A name is the brief's "# Automation:" line: lower-case letters, digits and dashes.
 """
@@ -41,6 +45,7 @@ import automation_run
 import due
 import login_folder
 import notice
+import replies
 import route
 import runlog
 import settings
@@ -330,7 +335,7 @@ def main(arguments: list) -> int:
     adding = sub.add_parser("add")
     adding.add_argument("brief"), adding.add_argument("--agreed", metavar="SUMMARY")
     sub.add_parser("list")
-    for name in ("check", "on", "off", "show"):
+    for name in ("check", "on", "off", "show", "replies"):
         sub.add_parser(name).add_argument("name")
     one = sub.add_parser("run")
     one.add_argument("name"), one.add_argument("--trial", action="store_true")
@@ -345,6 +350,7 @@ def main(arguments: list) -> int:
     notices_part = sub.add_parser("notices")
     notices_part.add_argument("--return", dest="give_back", metavar="ID", help="free a notice (no channel carried it)")
     notices_part.add_argument("--done", dest="done", metavar="ID", help="mark a notice sent (a channel carried it)")
+    notices_part.add_argument("--hub-id", nargs=2, metavar=("ID", "HUB_ID"), help="keep the id the hub gave a notice")
     given = parser.parse_args(arguments)
     if given.command == "tick":
         return tick()
@@ -352,6 +358,8 @@ def main(arguments: list) -> int:
         return add(given.brief, given.agreed)
     if given.command == "list":
         return list_all(datetime.datetime.now())
+    if given.command == "notices" and given.hub_id:
+        return 0 if notice.record_hub_id(*given.hub_id) else 1
     if given.command == "notices" and given.done:
         return 0 if notice.mark_sent(given.done) else 1
     if given.command == "notices" and given.give_back:
@@ -368,6 +376,8 @@ def main(arguments: list) -> int:
         return check(given.name)
     if given.command == "show":
         return show(given.name)
+    if given.command == "replies":
+        return replies.show(given.name)
     if given.command in ("on", "off"):
         return switch(given.name, given.command == "on")
     if given.command == "run":

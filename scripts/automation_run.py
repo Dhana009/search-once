@@ -132,7 +132,7 @@ def _fail(name: str, why: str, fix: str, run: str = "") -> int:
     """Records a failed run in the state and queues the error notice (bank page "Clear failures")."""
     now = datetime.datetime.now().isoformat(timespec="seconds")
     store.update(name, last_run=now, last_result=f"failed: {why}", last_run_id=run)
-    notice.queue("error", f"{name}: run failed", f"{why}. {fix}", notice.FAILED)
+    notice.queue("error", f"{name}: run failed", f"{why}. {fix}", notice.FAILED, automation=name)
     print(f"failed: {why}")
     return 1
 
@@ -197,7 +197,7 @@ def finish(name: str, run: str, now: datetime.datetime = None) -> int:
     if picks and not trial:
         # The messages in the style the brief picks (items: one per pick, so a reply comments on one item).
         for one in message_style.compose(brief["style"], name, ranked["picks"], path.as_posix()):
-            notice.queue("success", one["title"], one["body"], notice.RESULT, one["url"])
+            notice.queue("success", one["title"], one["body"], notice.RESULT, one["url"], name, one.get("link", ""))
     _end_log(name, run, "done", f"{picks} picks, {len(ranked['also'])} also seen", spent)
     changes = {"last_run": now.isoformat(timespec="seconds"), "last_result": f"done: {picks} picks",
                "last_briefing": path.as_posix(), "last_run_id": run,

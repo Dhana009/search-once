@@ -4,8 +4,12 @@ What is in this file:
 - queue: adds one notice to <automations folder>/notices.json (code writes it; hooks/hub.tsx sends it).
 - take: gives every notice not sent and not claimed by another session, and claims them for 5 minutes; mark_sent marks
   one sent after a channel carried it, give_back frees one. A run that ends mid-way loses nothing: the rest wait.
+- record_hub_id: keeps the id the hub gave a notice when it sent it (hooks/hub.tsx), which relay puts in a phone reply.
+- find: the notice a phone reply answers, by its own id or a hub id (replies.py).
 
-A notice is {id, level, title, body, topic, url}: level "success" with topic search-once.briefing.result for a
+A notice is {id, level, title, body, topic, url, automation, link, hub_ids}: automation is the name of the automation
+it is from and link the briefing item it carries ("" for a header or a digest), so a reply on the phone is tied to its
+automation and item; hub_ids are the ids the hub gave it each time it was sent. The fields are only ever added to. level "success" with topic search-once.briefing.result for a
 briefing with picks, level "error" with topic search-once.briefing.failed (and why, and what to do) for a run that
 failed. plugboard's relay carries a topic ending in .result or .failed to the person's phone; search-once holds no
 Telegram code and no bot token. A briefing with no picks sends nothing ("nothing worth it means nothing sent").
@@ -43,11 +47,12 @@ def _write(notices: list) -> None:
     part.replace(path)
 
 
-def queue(level: str, title: str, body: str, topic: str, url: str = "") -> dict:
+def queue(level: str, title: str, body: str, topic: str, url: str = "", automation: str = "",
+          link: str = "") -> dict:
     """Adds one notice; gives it. Sent notices older than the last 50 are dropped."""
     notices = _read()
     one = {"id": f"{datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')}", "level": level, "title": title,
-           "body": body, "topic": topic, "sent": False}
+           "body": body, "topic": topic, "sent": False, "automation": automation, "link": link}
     if url:
         one["url"] = url
     old_sent = [n["id"] for n in notices if n.get("sent")][-50:]  # keep the order the notices were made in
@@ -67,6 +72,28 @@ def give_back(notice_id: str) -> bool:
     if found:
         _write(notices)
     return found
+
+
+def record_hub_id(notice_id: str, hub_id: str) -> bool:
+    """Adds the id the hub gave a notice as it sent it; True when the notice was found."""
+    notices = _read()
+    for one in notices:
+        if one.get("id") == notice_id:
+            if hub_id not in one.setdefault("hub_ids", []):
+                one["hub_ids"].append(hub_id)
+            _write(notices)
+            return True
+    return False
+
+
+def find(ref: str) -> dict:
+    """The notice with this id, or a hub id of it; None when it is not (or no longer) in the file."""
+    if not ref:
+        return None
+    for one in _read():
+        if one.get("id") == ref or ref in (one.get("hub_ids") or []):
+            return one
+    return None
 
 
 def mark_sent(notice_id: str) -> bool:
@@ -104,4 +131,4 @@ def take(now: datetime.datetime = None) -> list:
         for one in waiting:
             one["claimed"] = now.isoformat(timespec="seconds")
         _write(notices)
-    return [{k: v for k, v in n.items() if k not in ("sent", "claimed")} for n in waiting]
+    return [{k: v for k, v in n.items() if k not in ("sent", "claimed", "hub_ids")} for n in waiting]

@@ -228,6 +228,16 @@ test('a briefing sends one notice through the hub, with its topic for the relay,
   expect(hub.notified[0]?.url).toBe('/r/ai/quick/x.md')
 })
 
+test('the id the hub gives a briefing notice is kept, so a phone reply finds its automation', async ($, on) => {
+  fakeHub(on)
+  const ran: string[][] = []
+  standIn(on, READY, PYTHON, ran, [[{ id: 'a1', level: 'success', title: '1/1 Tool A', body: 'https://a.dev', topic: 'search-once.briefing.result' }]])
+  await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: false })
+  await $.turn.complete(TURN)
+  // Guards: a reply on the phone that cannot be tied to its automation (relay sends back the hub's id, not ours).
+  expect(ran.some(argv => argv.slice(-4).join(' ') === 'notices --hub-id a1 n1')).toBe(true)
+})
+
 test('without plugboard briefing notices are not taken: they wait for a session with the hub', async ($, on) => {
   const ran: string[][] = []
   standIn(on, READY, PYTHON, ran, [[{ level: 'info', title: 't', topic: 'search-once.briefing.result' }]])
