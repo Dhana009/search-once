@@ -24,7 +24,8 @@ def _cut(text: str) -> str:
 
 
 def compose(style: str, name: str, picks: list, path: str) -> list:
-    """[{"title", "body", "url"}, ...] in the order they are sent."""
+    """[{"title", "body", "url", "link"}, ...] in the order they are sent; link is the one item a message carries,
+    "" for a header or a message of several."""
     count = len(picks)
     header = f"{name}: {count} pick{'' if count == 1 else 's'}"
     if style == "headlines":
@@ -45,5 +46,6 @@ def compose(style: str, name: str, picks: list, path: str) -> list:
     for number, item in enumerate(picks, 1):
         why = _one_line(item.get("reason"))
         body = (f"Why: {why}\n" if why else "") + item["link"]
-        out.append({"title": f"{number}/{count} {_one_line(item.get('line'))}", "body": _cut(body), "url": ""})
+        out.append({"title": f"{number}/{count} {_one_line(item.get('line'))}", "body": _cut(body), "url": "",
+                    "link": item["link"]})
     return out

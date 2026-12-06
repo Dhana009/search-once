@@ -64,6 +64,8 @@ class AutomateTest(unittest.TestCase):
 
         def fake_step(step, row, target, *rest):
             """A plain read that works for every web page, with no network; the other steps as they are."""
+            if step == "web" and "blocked" in row["link"]:
+                return "HTTP 403"
             if step == "web":
                 target.write_text(f"# {row['source']}\n\nthe page's text\n", encoding="utf-8")
                 return ""
@@ -123,6 +125,69 @@ class AutomateTest(unittest.TestCase):
         self.assertNotIn("trial", state)
         self.assertEqual(say(automate.switch, "ai-briefing", True)[0], 1)
 
+    def agreed(self, summary, text):
+        self.brief.write_text(text, encoding="utf-8")
+        return say(automate.add, str(self.brief), summary)
+
+    def test_an_agreed_change_keeps_it_on_with_its_seen_list(self):
+        # Guards: an agreed change switching the automation off, or losing its seen list so old items come back.
+        self.added()
+        store.update("ai-briefing", on=True, trial={"run": "r"}, trial_run="r")
+        seen = store.folder("ai-briefing") / "seen.json"
+        seen.write_text('{"https://a.dev": "2026-12-01"}', encoding="utf-8")
+        code, out = self.agreed("Bring back 7 instead of 5; nothing costs more.", EXAMPLE.replace("Count: 5", "Count: 7"))
+        self.assertEqual(code, 0, out)
+        state = store.state("ai-briefing")
+        self.assertTrue(state["on"])
+        self.assertIn("trial", state)
+        self.assertEqual(seen.read_text(encoding="utf-8"), '{"https://a.dev": "2026-12-01"}')
+        self.assertIn("Count: 7", store.brief_path("ai-briefing").read_text(encoding="utf-8"))
+        lines = (store.folder("ai-briefing") / automate.CHANGES).read_text(encoding="utf-8").splitlines()
+        entry = json.loads(lines[-1])
+        self.assertEqual((entry["changed"], entry["summary"], entry["sources_checked"]),
+                         (["Bring back"], "Bring back 7 instead of 5; nothing costs more.", []))
+
+    def test_an_agreed_change_that_costs_more_must_say_so(self):
+        # Guards: a bigger Size or a paid source applied without the person having been told what it costs.
+        self.added()
+        bigger = EXAMPLE.replace("ultra-light", "600k")
+        code, out = self.agreed("Look deeper each run.", bigger)
+        self.assertEqual(code, 1)
+        self.assertIn("costs more", out)
+        self.assertNotIn("600k", store.brief_path("ai-briefing").read_text(encoding="utf-8"))  # nothing applied
+        paid = EXAMPLE.replace("| X | https://x.com/home | neo |", "| LinkedIn | https://www.linkedin.com/feed/ | apify |")
+        self.assertEqual(self.agreed("Add LinkedIn.", paid)[0], 1)
+        self.assertEqual(self.agreed("Look deeper: each run costs up to $1.80 instead of $0.90.", bigger)[0], 0)
+        self.assertIn("600k", store.brief_path("ai-briefing").read_text(encoding="utf-8"))
+
+    def test_an_agreed_new_source_that_cannot_be_read_is_named(self):
+        # Guards: a source that cannot be read dropped silently; every unchanged source read again for nothing.
+        self.added()
+        store.update("ai-briefing", on=True, trial={"run": "r"})
+        more = EXAMPLE.replace("| X | https://x.com/home | neo |",
+                               "| X | https://x.com/home | neo |\n| Blocked blog | https://blocked.dev/ | web |")
+        code, out = self.agreed("Also watch the Blocked blog.", more)
+        self.assertEqual(code, 0, out)
+        self.assertIn("cannot be read: Blocked blog (web: HTTP 403", out.replace("plain read", "web"))
+        entry = json.loads((store.folder("ai-briefing") / automate.CHANGES).read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual(entry["sources_checked"], ["Blocked blog"])
+        self.assertEqual(len(entry["cannot_read"]), 1)
+        self.assertTrue(store.state("ai-briefing")["on"])
+        self.assertIn("Blocked blog", store.brief_path("ai-briefing").read_text(encoding="utf-8"))  # kept, named
+
+    def test_show_gives_the_talk_this_automations_own_files(self):
+        # Guards: a talk about one automation reading another's briefings (ai-briefing-2's beside ai-briefing's).
+        self.added()
+        store.update("ai-briefing", trial={"run": "x"})
+        say(automation_run.start, "ai-briefing")
+        quick = self.here / "research" / "ai-briefing" / "quick"
+        (quick / "2099-01-01-0000-ai-briefing-2x.md").write_text("other", encoding="utf-8")
+        code, out = say(automate.show, "ai-briefing")
+        self.assertEqual(code, 0)
+        shown = [line.split(": ", 1)[1] for line in out.splitlines() if line.startswith("briefing: ")]
+        self.assertEqual(shown, [store.state("ai-briefing")["last_briefing"]])
+        self.assertIn(f"brief: {store.brief_path('ai-briefing').as_posix()}", out)
+
     def test_an_incomplete_brief_is_refused(self):
         # Guards: a broken brief scheduled.
         self.brief.write_text(EXAMPLE.replace("Count: 5", "Count: lots"), encoding="utf-8")
@@ -151,6 +216,8 @@ class AutomateTest(unittest.TestCase):
         self.assertEqual((sent[0]["topic"], sent[0]["level"], sent[0]["title"]),
                          ("search-once.briefing.result", "success", "ai-briefing: 1 pick"))
         self.assertEqual(sent[1]["title"], "1/1 Tool B")
+        # Guards: a phone reply to an item that cannot be tied to its automation and item.
+        self.assertEqual((sent[1]["automation"], sent[1]["link"]), ("ai-briefing", "https://b.dev"))
         self.assertIn("https://b.dev", sent[1]["body"])
         self.assertEqual(notice.take(), [])  # sent once
         self.assertTrue((store.folder("ai-briefing") / "seen.json").exists())  # a real run marks its picks as sent

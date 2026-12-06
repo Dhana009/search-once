@@ -1,7 +1,8 @@
 """Where each automation's files live, and its state (design automations.md, "Data storage").
 
 <automations folder>/<name>/: brief.md (the contract), state.json (on or off, research root, last run, last result,
-the approved trial), seen.json, today.json, runs/<run>/ (run-log.md, candidates.json). Every write is whole, then
+the approved trial), seen.json, today.json, changes.jsonl (each change the person agreed in a talk: when, what
+changed, the summary), runs/<run>/ (run-log.md, candidates.json). Every write is whole, then
 moved into place, so a crash never leaves half a state.
 """
 

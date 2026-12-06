@@ -42,3 +42,6 @@ When all seven are clear, write one short summary in plain words (what, where, w
 reaches them, and the cost per run and per day), show it, and ask for their yes. On yes, invoke
 `search-once:automations` with the summary. On a change, change it and ask again. Never write the brief, run a trial or
 switch anything on from this skill.
+
+To change one later, use `search-once:automation-feedback`: it talks the change through and applies it on the
+person's yes.

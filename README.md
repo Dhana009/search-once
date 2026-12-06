@@ -137,4 +137,4 @@ a key.
 | `types/` | plugboard's hub contract, for the plugboard tab |
 | `tests/` | one test file per script, and the plugboard tab's tests |
 
-Status: 0.6.15 (automations: each source read the cheapest way that works, signed-in sites read only through BrowserOS neo or Apify with its spending capped, videos with no captions read by local speech to text; being piloted). Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.
+Status: 0.6.18 (automations: talk about one that runs with search-once:automation-feedback, which also reads your phone replies when plugboard's relay carries them, and the change the person agrees applies at once; each source read the cheapest way that works, signed-in sites read only through BrowserOS neo or Apify with its spending capped, videos with no captions read by local speech to text; being piloted). Proven on real research runs; installs from nothing on clean Windows, macOS and Linux machines. MIT licence.

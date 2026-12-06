@@ -247,11 +247,17 @@ async function sendNotices($: EngineInterface): Promise<void> {
       if (typeof one?.title !== 'string') continue
       const level = one.level === 'error' ? 'error' : one.level === 'success' ? 'success' : 'info'
       let carried = false
+      let hubId = ''
       try {
         const routed = await $.mods.notify({ level, title: one.title, body: one.body, topic: one.topic, url: one.url })
         carried = !routed.held && routed.targets.some(target => target !== 'toast')
+        hubId = typeof routed.id === 'string' ? routed.id : ''
       } catch {
         $.ui.toast(one.body ? `${one.title} — ${one.body}` : one.title)
+      }
+      // The hub's id travels with the message; a phone reply carries it back, so code can tie the reply to its automation.
+      if (hubId !== '' && typeof one.id === 'string') {
+        await $.process.run([python, `${$.plugin.root}/scripts/automate.py`, 'notices', '--hub-id', one.id, hubId], { env: await $.process.hookEnv() })
       }
       // Sent only once a channel carried it (a run that ends mid-way leaves the rest to the next session); else freed.
       if (typeof one.id === 'string') {

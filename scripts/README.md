@@ -21,7 +21,8 @@ Each runs with the plugin's own Python: `"${CLAUDE_PLUGIN_DATA}/venv/bin/python"
 | `store.py` | where each automation's files live (`<automations folder>/<name>/`) and its `state.json` |
 | `scheduler.py` | the one entry in this system's scheduler that runs `automate.py tick` (launchd agent, Task Scheduler task, systemd user timer, else cron), through a launcher in the plugin's data folder that follows the plugin's current folder |
 | `due.py` | when an automation is due: a time passed since its last run (a missed time runs once) and the next time |
-| `notice.py` | the hub notices a briefing leaves (`notices.json`), each sent once |
+| `notice.py` | the hub notices a briefing leaves (`notices.json`), each sent once, with its automation and item link |
+| `replies.py` | the person's phone replies to briefing items, from plugboard relay's mailbox when it is there, saved per automation |
 | `automation_brief.py` | reads and checks an automation brief ("automation v1"): its parts as values (criteria, Never with end dates, Bring back, When, Size, Access, Topic), and every problem in plain words |
 | `runlog.py` | the run log and the cost caps: `start` (refuses an unapproved brief or a full day), `tokens` (counts the run's tokens from Claude Code's records of the session, coordinator and workers; says stop at the ceiling, the reading share or the daily cap, or when the records cannot be read), `note`, `end`, `today` |
 | `claims.py` | the claim check and the audit as files for a fresh checker: `input`, `apply`, `audit`, `count` |
