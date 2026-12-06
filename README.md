@@ -71,6 +71,16 @@ page) needs BrowserOS neo, your own logged-in browser for agents: off until you 
 door and a run log, all in the folder your settings name, on your machine. The plugin itself holds no research and
 nothing about anyone.
 
+## Start here
+
+You do not need to read anything else to begin an automation (a briefing on a schedule):
+
+1. Install search-once (above) and type `/search-once:setup`. It installs what the plugin needs and says what your computer lacks.
+2. Say what you want to stay on top of, in your own words ("keep me current on AI lab news, morning and evening"). Claude asks seven short questions, one at a time, each with a suggestion: your goal, what counts and what to skip, where to look, when, how many items, how big a run may be, and where it should reach you. It ends with a summary you approve.
+3. Claude writes the brief, checks that each source can be read, runs one trial and shows you the briefing. Nothing runs on its own yet.
+4. Say yes and it is switched on, with one entry in your computer's own scheduler. You can pause, change or remove it at any time by asking.
+5. For your phone (optional): create a Telegram bot with @BotFather, put its token in the one file `~/.claude/plugboard/relay/bots.env` (`@your_bot=<token>`), and type `/relay inbox search-once`. Each briefing then arrives as a short header and one message per item, with its summary and link; a reply to an item is saved with that item for you to talk about later. How the messages look is a setting in the brief ("Message style": items, digest or headlines).
+
 ## Automations
 
 An automation is an agent on a schedule, on your own computer with your own Claude login: at the times you set, it
@@ -84,8 +94,8 @@ way that works (a plain read, Obscura if you installed it, your signed-in Browse
 read only and only those sites, then Apify with your own key, each run capped at $0.10 and the month at $4). One entry in your system's own
 scheduler (launchd on a Mac, Task Scheduler on Windows, a systemd timer or cron on Linux) checks every 30 minutes and
 at login what is due; a time missed while the computer was off runs once when it is back. The scheduler entry is
-installed only on your yes. Each briefing sends one notice through plugboard's hub, which plugboard's relay can carry
-to your phone. Automations live in `search-once/automations` in your home folder (setting `automations.folder`), so
+installed only on your yes. Each briefing is sent through plugboard's hub, which plugboard's relay can carry
+to your phone (a header, then one message per item by default). Automations live in `search-once/automations` in your home folder (setting `automations.folder`), so
 they outlive the plugin. A video with no captions is read by turning its speech into text on your computer (English
 only), once you say yes to the speech model in `/search-once:setup`.
 
