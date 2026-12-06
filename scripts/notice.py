@@ -4,7 +4,7 @@ What is in this file:
 - queue: adds one notice to <automations folder>/notices.json (code writes it; hooks/hub.tsx sends it).
 - take: gives every notice not yet sent and marks them sent, so each goes out once.
 
-A notice is {id, level, title, body, topic, url}: level "info" with topic search-once.briefing.result for a
+A notice is {id, level, title, body, topic, url}: level "success" with topic search-once.briefing.result for a
 briefing with picks, level "error" with topic search-once.briefing.failed (and why, and what to do) for a run that
 failed. plugboard's relay carries a topic ending in .result or .failed to the person's phone; search-once holds no
 Telegram code and no bot token. A briefing with no picks sends nothing ("nothing worth it means nothing sent").

@@ -211,7 +211,7 @@ async function pluginVersion($: EngineInterface): Promise<string> {
 
 /** A briefing notice as automate.py notices prints it (scripts/notice.py). */
 interface BriefingNotice {
-  level: 'info' | 'error'
+  level: 'info' | 'success' | 'error'
   title: string
   body?: string
   topic: string
@@ -244,7 +244,7 @@ async function sendNotices($: EngineInterface): Promise<void> {
     if (!Array.isArray(notices)) return
     for (const one of notices as BriefingNotice[]) {
       if (typeof one?.title !== 'string') continue
-      await hubNotify($, { level: one.level === 'error' ? 'error' : 'info', title: one.title, body: one.body, topic: one.topic, url: one.url })
+      await hubNotify($, { level: one.level === 'error' ? 'error' : one.level === 'success' ? 'success' : 'info', title: one.title, body: one.body, topic: one.topic, url: one.url })
     }
   } finally {
     isSending = false

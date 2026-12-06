@@ -195,7 +195,7 @@ def finish(name: str, run: str, now: datetime.datetime = None) -> int:
         briefing.add_seen(folder, [item["link"] for item in ranked["picks"]], now.date())
     if picks and not trial:
         lines = [f"{item['score']:g} · {' '.join(str(item.get('line', '')).split())}" for item in ranked["picks"]]
-        notice.queue("info", f"{name}: {picks} pick{'' if picks == 1 else 's'}", "\n".join(lines), notice.RESULT,
+        notice.queue("success", f"{name}: {picks} pick{'' if picks == 1 else 's'}", "\n".join(lines), notice.RESULT,
                      path.as_posix())
     _end_log(name, run, "done", f"{picks} picks, {len(ranked['also'])} also seen", spent)
     changes = {"last_run": now.isoformat(timespec="seconds"), "last_result": f"done: {picks} picks",

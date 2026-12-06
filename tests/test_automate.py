@@ -148,7 +148,7 @@ class AutomateTest(unittest.TestCase):
         sent = notice.take()
         self.assertEqual(len(sent), 1)
         self.assertEqual((sent[0]["topic"], sent[0]["level"], sent[0]["title"]),
-                         ("search-once.briefing.result", "info", "ai-briefing: 1 pick"))
+                         ("search-once.briefing.result", "success", "ai-briefing: 1 pick"))
         self.assertIn("Tool B", sent[0]["body"])
         self.assertEqual(notice.take(), [])  # sent once
         self.assertTrue((store.folder("ai-briefing") / "seen.json").exists())  # a real run marks its picks as sent
