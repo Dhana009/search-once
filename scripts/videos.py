@@ -1,7 +1,8 @@
 """Transcripts and short summaries of a run's top video and podcast picks (design automations.md, "Video and podcast
 summaries").
 
-After ranking, for the best automations.videos.videos_per_run picks that are a video (speech.video_sites) or a podcast
+After ranking, for the picks (at most automations.videos.videos_per_run, at most summaries_per_place in one place, the pick's
+category; the best of each place first, then the rest by rank) that are a video (speech.video_sites) or a podcast
 episode's sound (a link ending in one of audio_endings, or an episode a saved feed lists with an "audio:" line):
 - transcript: captions first (save.fetch_video with no speech), else the sound transcribed on this computer
   (speech.py) for at most speech_per_run picks a run, never one longer than max_minutes (a sound of unknown length is
@@ -180,6 +181,27 @@ def _slug(number: int, link: str) -> str:
     return f"video-{number}-{words}"
 
 
+def place(item: dict) -> str:
+    """The pick's own place: its category, the words the ranking gave it (no place is named in code)."""
+    return str(item.get("category", "")).strip().lower()
+
+
+def choose(found: list, most: int, per_place: int) -> list:
+    """Which of the video and podcast picks (at, item, media), best first, get a summary: the best of each place first
+    (places in the order of their best pick), then the rest by rank; at most per_place in one place, at most most in all."""
+    taken, count = [], {}
+    for first in (True, False):
+        for one in found:
+            kind = place(one[1])
+            if one in taken or len(taken) >= most or count.get(kind, 0) >= per_place:
+                continue
+            if first and kind in count:
+                continue
+            taken.append(one)
+            count[kind] = count.get(kind, 0) + 1
+    return taken
+
+
 def add(picks: list, folder: pathlib.Path, spent, ceiling: int, log) -> tuple:
     """(picks, skipped): the picks, the best videos among them with "summary" and "transcript" when they got them,
     and a Skipped line for each that did not. spent() is the run's tokens so far (None when unreadable); log(line)
@@ -195,7 +217,7 @@ def add(picks: list, folder: pathlib.Path, spent, ceiling: int, log) -> tuple:
     sources = folder / "sources"
     sources.mkdir(parents=True, exist_ok=True)
     chosen = [(at, item, media(str(item.get("link", "")), sources)) for at, item in enumerate(picks, 1)]
-    chosen = [one for one in chosen if one[2]][:values["videos_per_run"]]
+    chosen = choose([one for one in chosen if one[2]], values["videos_per_run"], values["summaries_per_place"])
     out, skipped, speech_left = [dict(item) for item in picks], [], values["speech_per_run"]
     for at, item, found in chosen:
         stem = _slug(at, found[1])

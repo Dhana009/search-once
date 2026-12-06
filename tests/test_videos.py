@@ -105,7 +105,7 @@ class VideosTest(unittest.TestCase):
     def test_no_captions_uses_speech_at_most_speech_per_run(self):
         # Guards: a run with many caption-less videos spending an hour of the person's computer on speech.
         links = [f"https://youtu.be/v{n}" for n in range(3)]
-        picks, skipped = self.add([pick(link) for link in links])
+        picks, skipped = self.add([dict(pick(link), category=f"place {n}") for n, link in enumerate(links)])
         self.assertEqual([link for link, _ in self.spoken], links[:2])  # speech_per_run is 2
         self.assertTrue(all(most == 60 * 60 for _, most in self.spoken))
         self.assertNotIn("summary", picks[2])
@@ -122,12 +122,35 @@ class VideosTest(unittest.TestCase):
                                    "minutes read by speech)"])
 
     def test_only_the_best_videos_per_run_are_summarised(self):
-        # Guards: a briefing of ten videos paying for ten summaries when the person agreed to three.
-        links = [f"https://www.youtube.com/watch?v={n}" for n in range(5)]
+        # Guards: a briefing of ten videos paying for ten summaries when the person agreed to a total.
+        links = [f"https://www.youtube.com/watch?v={n}" for n in range(8)]
         self.captions.update(links)
-        picks, _ = self.add([pick(link) for link in links])
-        self.assertEqual(len(self.calls), 3)
-        self.assertEqual([bool(p.get("summary")) for p in picks], [True, True, True, False, False])
+        picks, _ = self.add([dict(pick(link), category=f"place {n}") for n, link in enumerate(links)])
+        self.assertEqual(len(self.calls), 5)  # videos_per_run is 5, one for each place
+        self.assertEqual([bool(p.get("summary")) for p in picks], [True] * 5 + [False] * 3)
+
+    def test_a_place_with_a_podcast_gets_a_summary_when_talks_rank_higher(self):
+        # Guards: the top picks all being talks from one place, so the Podcasts group gets no summary and its cards
+        # are written from titles only (the 2026-12-06 trial of ai-world-inspiration).
+        talks = [f"https://www.youtube.com/watch?v=t{n}" for n in range(4)]
+        sound = "https://cdn.example/ep1.mp3"
+        self.captions.update(talks)
+        found = [dict(pick(link), category="Talks") for link in talks] + [dict(pick(sound), category="Podcasts")]
+        picks, _ = self.add(found)
+        self.assertEqual([bool(p.get("summary")) for p in picks], [True, False, False, False, True])
+        self.assertEqual(len(self.calls), 2)
+
+    def test_the_rest_is_filled_by_rank_within_the_place_cap(self):
+        # Guards: a raised summaries_per_place ignored, or the best of a place not taken before a second of another.
+        own = pathlib.Path(self.tmp.name) / "own.json"
+        own.write_text(json.dumps({"automations": {"folder": str(pathlib.Path(self.tmp.name) / "autos"),
+                                                   "videos": {"summaries_per_place": 2, "videos_per_run": 3}}}),
+                       encoding="utf-8")
+        links = [f"https://www.youtube.com/watch?v=v{n}" for n in range(5)]
+        self.captions.update(links)
+        places = ["A", "A", "A", "B", "B"]
+        picks, _ = self.add([dict(pick(link), category=place) for link, place in zip(links, places)])
+        self.assertEqual([bool(p.get("summary")) for p in picks], [True, True, False, True, False])
 
     def test_a_failed_summary_call_keeps_the_pick_and_says_why(self):
         # Guards: one failed model call losing the pick, failing the run, or vanishing without a word.

@@ -199,6 +199,28 @@ class MessagePlanTest(unittest.TestCase):
         self.assertEqual(message_plan.plan_text({"plan": "", "style": "digest"}, self.values), plans["digest"])
         self.assertIn("**What it is:**", plans["cards"])  # the format A example plan, bold labels
 
+    def test_numbers_that_continue_across_messages_fail(self):
+        # Guards: a Podcasts message showing "23.", "24.", "27." because the model copied the global pick numbers.
+        picks = PICKS + [PICKS[0]]
+        messages = [{"title": "Podcasts", "body": "2. a {2}\n3. b {3}\n4. c {4}", "picks": [2, 3, 4]},
+                    {"title": "Talks", "body": "1. d {1}", "picks": [1]}]
+        self.assertIn("item numbers are 2, 3, 4", self.failed(messages, picks))
+        messages[0]["body"] = "1. a {2}\n2. b {3}\n3. c {4}"
+        self.assertEqual(message_plan.check(messages, picks, self.values)[1], "")
+        messages[0]["body"] = "**1. a**\nWhy {2}\n\n**2. b**\nWhy {3}\n\n**3. c**\nWhy {4}"
+        self.assertEqual(message_plan.check(messages, picks, self.values)[1], "")
+
+    def test_a_position_in_the_total_is_not_an_item_number(self):
+        # Guards: the items plan's "3/10" title, or a year at a line start, refused as a wrong item number.
+        self.assertEqual(message_plan.numbers_wrong("Why: you read PDFs\n{3}"), "")
+        self.assertEqual(message_plan.numbers_wrong("3/3 Why: 2026 was big"), "")
+
+    def test_the_run_is_told_the_numbers_restart_in_each_message(self):
+        # Guards: a model never told that the visible number restarts at 1, so it copies the global pick numbers.
+        said = message_plan.prompt("Cards.", [], "m.json", "send", self.values)
+        for rule in ("restarts at 1 in every message", "only for its {n} link slot"):
+            self.assertIn(rule, said)
+
     def test_the_run_is_told_the_marks(self):
         # Guards: a model never told that only bold is allowed, so its messages fail and every briefing falls back.
         said = message_plan.prompt("Cards.", [], "m.json", "send", self.values)
