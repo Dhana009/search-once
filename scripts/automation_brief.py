@@ -4,6 +4,8 @@ What is in this file:
 - is_automation: whether a brief is an automation's (its version line), not a research brief.
 - parse: the brief's parts as values code uses (name, criteria, Never, Bring back, When, Size, Access, Topic).
 - problems: every part still missing or malformed, in plain words ([] when the brief is complete).
+- changed_parts, changed_rows, cost_changes: what an agreed change alters, which sources to check again, and what
+  makes it cost more (automate.py add --agreed).
 
 brief.py check calls this for a brief with the version line; automate.py and run.py read briefs only through parse.
 Why one reader: a brief is a contract people rely on (bank page "Hyrum's Law"); it is only added to, never reshaped.
@@ -232,6 +234,53 @@ def domains(brief: dict, ways: tuple = ("web", "auto")) -> list:
         if row["way"] in ways and host and host not in hosts:
             hosts.append(host)
     return hosts
+
+
+def changed_parts(old_text: str, new_text: str) -> list:
+    """The parts (headings) whose text differs between two briefs, in the new brief's order, then removed ones."""
+    old, new = brief_gate.parts(old_text), brief_gate.parts(new_text)
+    found = [h for h in new if old.get(h) != new[h]]
+    return found + [h for h in old if h not in new]
+
+
+def _row_key(row: dict) -> tuple:
+    return (row["source"].lower(), row["link"], row["query"])
+
+
+def changed_rows(old: dict, new: dict) -> list:
+    """The Access rows of the new brief that are new or changed (its link, query, way or actor), in order."""
+    before = {_row_key(row): row for row in old["access"]}
+    return [row for row in new["access"] if before.get(_row_key(row)) != row]
+
+
+def _runs_a_week(brief: dict) -> int:
+    return sum(len(one["days"]) or 7 for one in brief["times"])
+
+
+def _paid(row: dict, brief: dict) -> bool:
+    """A row that runs or may run on Apify, the person's own money: pinned, an Actor, or a signed-in site read auto
+    with no neo row (automation_brief.notes)."""
+    if row["way"] == "apify" or row["actor"]:
+        return True
+    host = _host(row["link"]).removeprefix("www.").removeprefix("m.")
+    known = settings.load()["automations"]["login_hosts"]
+    return (row["way"] == "auto" and not any(r["way"] == "neo" for r in brief["access"])
+            and any(host == h or host.endswith("." + h) for h in known))
+
+
+def cost_changes(old: dict, new: dict) -> list:
+    """What makes the new brief cost more than the old, in plain words ([] when nothing does): a bigger Size, more runs
+    a week, a source that may be read with Apify."""
+    found = []
+    if new["ceiling"] > old["ceiling"]:
+        found.append(f"Size {old['ceiling']} to {new['ceiling']} tokens a run")
+    if _runs_a_week(new) > _runs_a_week(old):
+        found.append(f"{_runs_a_week(old)} to {_runs_a_week(new)} runs a week")
+    before = {_row_key(row) for row in old["access"] if _paid(row, old)}
+    for row in new["access"]:
+        if _paid(row, new) and _row_key(row) not in before:
+            found.append(f"{row['source'] or row['link']} may be read with Apify (the person's own credit)")
+    return found
 
 
 def notes(brief: dict) -> list:

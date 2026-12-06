@@ -47,8 +47,13 @@ Every command: `"<python>" "<plugin>/scripts/automate.py" <command>` (`<python>`
 ## Afterwards
 
 * `automate.py list`: each one, on or off, next and last run.
-* Pause or resume: `off <name>` / `on <name>`. Change the brief: edit it, `brief.py check`, `add` it again (a
-  changed brief goes off and needs a new trial and their yes; an unchanged one keeps its state). A Never entry may end "(until YYYY-MM-DD)" or "(paused)"; "less like this" adds a Never line.
+* Pause or resume: `off <name>` / `on <name>`.
+* **To change one later, use `search-once:automation-feedback`**: it talks the change through with the person and,
+  on their yes to its summary, adds the brief with `add <brief.md> --agreed "<summary>"`. The agreement is the
+  approval: it stays on, keeps its seen list, and the change is recorded in its `changes.jsonl`; only new or changed
+  Access sources are checked, and each that cannot be read is named to the person. A change that costs more (a bigger
+  Size, more runs, a source that may need Apify) is refused unless the summary they agreed states the cost. A brief
+  added again without `--agreed` goes off and needs a new trial and their yes; an unchanged one keeps its state. A Never entry may end "(until YYYY-MM-DD)" or "(paused)"; "less like this" adds a Never line.
 * For one day only, other weights or count: write `today.json` in the automation's folder:
   `{"date": "YYYY-MM-DD", "weights": {"<criterion>": <weight>}, "count": <n>}`; it is ignored after that day.
 * Remove: `remove <name>`. Its briefings stay in the research folder; ask before `remove <name> --briefings`.

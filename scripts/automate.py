@@ -1,9 +1,13 @@
 """The front door for automations (design automations.md, "APIs"): one command, one line per result.
 
 Commands ("<python>" "<plugin>/scripts/automate.py" ...):
-  add <brief.md>        checks the brief and keeps it in <automations folder>/<name>/ (off until a trial is approved;
-                        adding a changed brief again replaces it and switches it off: a new trial and yes are
-                        needed; the same brief again changes nothing)
+  add <brief.md> [--agreed "<summary>"]   checks the brief and keeps it in <automations folder>/<name>/ (off until
+                        a trial is approved). A changed brief without --agreed switches it off: a new trial and yes
+                        are needed. With --agreed (a change the person agreed in a talk, search-once:automation-feedback)
+                        it applies at once: on stays on, the trial and seen list stay, the change is recorded in
+                        changes.jsonl, and only new or changed Access sources are checked now, each that cannot be read
+                        named. A change that costs more is refused unless the summary says so. The same brief again
+                        changes nothing.
   list                  each automation: on or off, next run, last run and its result
   check <name>          reaches each source in Access once by its route (route.py; Apify: key and budget only, no paid
                         run); names each source no route can read, and why
@@ -52,7 +56,29 @@ def _exists(name: str) -> bool:
     return True
 
 
-def add(path: str) -> int:
+CHANGES = "changes.jsonl"
+
+
+def _record_change(name: str, entry: dict) -> None:
+    """Appends one agreed change to the automation's changes.jsonl (when, what changed, the summary)."""
+    with (store.folder(name) / CHANGES).open("a", encoding="utf-8", newline="\n") as out:
+        out.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def _check_rows(name: str, brief: dict, rows: list) -> list:
+    """Reaches the given Access rows once (as check does); prints a line each; gives the ones not reached."""
+    unread = []
+    for one in route.check_all(name, dict(brief, access=rows)):
+        source = one["row"]["source"] or one["row"]["link"]
+        if one["route"]:
+            print(f"readable: {source} ({one['route']})")
+        else:
+            unread.append(f"{source}: {one['why']}")
+            print(f"cannot be read: {source} ({one['why']}; runs skip it and the briefing says so; tell the person)")
+    return unread
+
+
+def add(path: str, agreed: str = None) -> int:
     source = pathlib.Path(path).expanduser()
     if not source.is_file():
         print(f"no brief at {path}")
@@ -66,7 +92,10 @@ def add(path: str) -> int:
         return 1
     name = automation_brief.parse(text)["name"]
     known = store.brief_path(name).is_file()
-    changed = known and store.brief_path(name).read_text(encoding="utf-8") != text
+    before = store.brief_path(name).read_text(encoding="utf-8") if known else ""
+    changed = known and before != text
+    if agreed is not None and changed:
+        return _add_agreed(name, before, text, agreed.strip())
     store.folder(name).mkdir(parents=True, exist_ok=True)
     store.brief_path(name).write_text(text, encoding="utf-8", newline="\n")
     state = store.state(name)
@@ -83,6 +112,31 @@ def add(path: str) -> int:
     print(f"{'updated' if known else 'added'} {name}: {'on' if state.get('on') else 'off'}"
           f"{' (the brief changed: a new trial and your yes are needed)' if changed else ''}; next: automate.py check "
           f"{name}, then run {name} --trial")
+    return 0
+
+
+def _add_agreed(name: str, before: str, text: str, summary: str) -> int:
+    """A change the person agreed in a talk: the agreement is the approval, so on, the trial and seen.json stay."""
+    if not summary:
+        print("refused: --agreed needs the summary the person said yes to")
+        return 1
+    old, new = automation_brief.parse(before), automation_brief.parse(text)
+    costs = automation_brief.cost_changes(old, new)
+    words = settings.load()["automations"]["cost_words"]
+    if costs and not any(word in summary.lower() for word in words):
+        print(f"refused: this change costs more ({'; '.join(costs)}), and the summary the person agreed does not say "
+              f"so. Tell them the cost, get their yes again, then add it with that summary")
+        return 1
+    rows = automation_brief.changed_rows(old, new)
+    unread = _check_rows(name, new, rows) if rows else []
+    store.brief_path(name).write_text(text, encoding="utf-8", newline="\n")
+    _record_change(name, {"at": datetime.datetime.now().isoformat(timespec="seconds"),
+                          "changed": automation_brief.changed_parts(before, text), "summary": summary,
+                          "cost": costs, "sources_checked": [r["source"] or r["link"] for r in rows],
+                          "cannot_read": unread})
+    state = store.state(name)
+    print(f"updated {name}: {'on' if state.get('on') else 'off'} (the change you agreed applies from the next run; "
+          f"recorded in {CHANGES}){f'; {len(unread)} source(s) cannot be read, named above' if unread else ''}")
     return 0
 
 
@@ -253,7 +307,8 @@ def tick(now: datetime.datetime = None) -> int:
 def main(arguments: list) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("add").add_argument("brief")
+    adding = sub.add_parser("add")
+    adding.add_argument("brief"), adding.add_argument("--agreed", metavar="SUMMARY")
     sub.add_parser("list")
     for name in ("check", "on", "off"):
         sub.add_parser(name).add_argument("name")
@@ -274,7 +329,7 @@ def main(arguments: list) -> int:
     if given.command == "tick":
         return tick()
     if given.command == "add":
-        return add(given.brief)
+        return add(given.brief, given.agreed)
     if given.command == "list":
         return list_all(datetime.datetime.now())
     if given.command == "notices" and given.done:
