@@ -5,8 +5,8 @@ automation v1
 An automation's brief: what it looks for, where, how it picks, and when it runs (design: automations.md, the contract).
 Setup writes it from the person's words and asks only for what is missing. Check it with
 `"<python>" "<plugin>/scripts/brief.py" check <path to brief.md>`, then `automate.py add <brief.md>`.
-Times are the computer's own clock. Every part below is needed except Topic, Always list, Message style and Message
-plan.
+Times are the computer's own clock. Every part below is needed except Topic, Always list, Message style, Message
+plan and Copy to.
 
 ## Your words
 
@@ -83,3 +83,7 @@ hub notice
 ## Topic
 
 <fill: the research topic the briefings go to, or "none" to use the automation's name>
+
+## Copy to
+
+Optional. One folder, as a full path (`~/Documents/briefings`, or on Windows `C:\Users\you\Briefings`), where each real run (not a trial) also leaves a copy of its briefing, the sources it read and its videos' transcripts and summaries, in `<folder>/<automation>/<date-time>/`. Never inside the plugin's folder. A copy that fails only adds a line to the briefing's Skipped line. Leave the part out, or write "none", for no copy.

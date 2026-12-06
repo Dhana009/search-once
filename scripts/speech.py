@@ -9,7 +9,7 @@ What is in this file:
 - own_tool: a program from the plugin's own venv, never the system's (this Mac's own yt-dlp was stale and failed).
 - model_folder / model_ready: where the model lives (<data folder>/whisper/<model>) and whether it is there.
 - transcribe: faster-whisper on the CPU (int8): (text, "") or ("", why); another language than English is skipped
-  (decision 11).
+  (decision 11) when the model is at least speech.language_sure of it, else the speech is read as English.
 - video_text: a video's sound, downloaded alone with the plugin's yt-dlp, then transcribed, within
   speech.max_minutes_video per video and speech.max_minutes_run per run (a ledger file in the run's folder).
 
@@ -93,7 +93,11 @@ def transcribe(audio: pathlib.Path, seconds: float = None) -> tuple:
     clip = f"0,{seconds:.0f}" if seconds else "0"
     segments, info = model.transcribe(str(audio), language=None, clip_timestamps=clip, beam_size=values["beam_size"])
     if info.language != values["language"]:
-        return "", f"the speech is in another language ({info.language}); only English is read"
+        if getattr(info, "language_probability", 1.0) >= values["language_sure"]:
+            return "", f"the speech is in another language ({info.language}); only English is read"
+        # Unsure of another language: an English talk taken for Welsh at 0.51 (2026-12-06) is read as English.
+        segments, info = model.transcribe(str(audio), language=values["language"], clip_timestamps=clip,
+                                          beam_size=values["beam_size"])
     return " ".join(segment.text.strip() for segment in segments).strip(), ""
 
 
@@ -104,11 +108,11 @@ def _used(ledger: pathlib.Path) -> float:
         return 0.0
 
 
-def video_text(link: str, target: pathlib.Path, ledger: pathlib.Path = None) -> str:
+def video_text(link: str, target: pathlib.Path, ledger: pathlib.Path = None, most_seconds: float = None) -> str:
     """Writes a video's English speech to target as Markdown (title, link, text); gives "" or why not.
 
-    At most speech.max_minutes_video of each video is read; with a ledger (the run's), at most speech.max_minutes_run
-    in all for that run."""
+    At most speech.max_minutes_video of each video is read (most_seconds instead, when given: the video summaries'
+    own bound); with a ledger (the run's), at most speech.max_minutes_run in all for that run."""
     values = _values()
     if not model_ready():
         return "no captions, and the speech model is not installed (optional: /search-once:setup)"
@@ -118,7 +122,7 @@ def video_text(link: str, target: pathlib.Path, ledger: pathlib.Path = None) -> 
     left = values["max_minutes_run"] * 60 - (_used(ledger) if ledger else 0)
     if left <= 0:
         return f"no captions, and this run's {values['max_minutes_run']} minutes of speech are used up"
-    seconds = min(values["max_minutes_video"] * 60, left)
+    seconds = min(most_seconds or values["max_minutes_video"] * 60, left)
     found = subprocess.run([str(yt), "--skip-download", "--no-playlist", "--print", "%(duration)s|%(channel)s | %(title)s",
                             link], capture_output=True, timeout=120)
     head = found.stdout.decode("utf-8", errors="replace").strip().splitlines()

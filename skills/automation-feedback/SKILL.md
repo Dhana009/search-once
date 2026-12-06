@@ -42,7 +42,8 @@ brief; they know their automation by what it brings them.
   grouped digest, headlines, or cards (a bold title per item and bold labels such as "What it is:", the link last),
   or their own; a plan may ask for bold on titles and labels, and no other marks, such as "one message for all Anthropic and OpenAI items, best first;
   every other item its own message"; it may also say "always-list items first"). The plan only packs the picks into
-  messages; it never changes which items are picked.
+  messages; it never changes which items are picked. Also: a folder where each real run leaves a copy (Copy to: one
+  full path, never inside the plugin's folder, or none), which costs nothing.
 * For one day only ("tomorrow, just 3"), use `today.json` as `search-once:automations` says; that needs no summary.
 
 ## 4. The agreement
@@ -60,7 +61,8 @@ the summary and ask again.
    gets a weight from 1 to 3 by how strongly they said it; a "less of" becomes a short Never line in plain words; a new
    source gets a Link (or a Query for a plain topic) and Way `auto` unless they asked for one; a message plan becomes
    the `## Message plan` part in their words, a few plain lines with no web address (it replaces a Message style
-   part: remove that one); it may ask for bold on titles and labels, the one mark the phone messages may carry.
+   part: remove that one); it may ask for bold on titles and labels, the one mark the phone messages may carry; a copy
+   folder becomes the `## Copy to` part, its full path on one line (`none` to stop copying).
 2. `"<python>" "<plugin>/scripts/brief.py" check <the copy>` until it says complete.
 3. `automate.py add <the copy> --agreed "<the summary they said yes to>"`. The agreement is the approval: it stays on,
    keeps the list of items already sent, and the change is recorded in the automation's `changes.jsonl`. Only new or

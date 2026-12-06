@@ -23,6 +23,7 @@ import notice  # noqa: E402
 import route  # noqa: E402
 import settings  # noqa: E402
 import store  # noqa: E402
+import videos  # noqa: E402
 
 EXAMPLE = (settings.PLUGIN_ROOT / "skills/automations/brief-example-ai-briefing.md").read_text(encoding="utf-8")
 FULL = {"Fits what you care about (Look for)": 2, "You can use it, or it changes something you do": 2,
@@ -66,6 +67,9 @@ class AutomateTest(unittest.TestCase):
         self.messages = items_messages  # what the model writes by the plan; None: no messages.json (a failed call)
         self.compose_prompt = ""
         self.logged_in = True
+        self.summary_answer = {"type": "result", "subtype": "success", "is_error": False,
+                               "result": "The talk shows three ways to cut agent cost.",
+                               "usage": {"input_tokens": 4000, "output_tokens": 200}}
         patcher = unittest.mock.patch.object(automation_run.subprocess, "run", side_effect=self.fake_claude)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -90,6 +94,9 @@ class AutomateTest(unittest.TestCase):
 
     def fake_claude(self, command, **_):
         """What a real run leaves: a session record with one model call, candidates.json, then finish."""
+        if "--system-prompt" in command:  # a video summary's own claude -p (videos.py)
+            return subprocess.CompletedProcess(command, 0, stdout=json.dumps(self.summary_answer).encode("utf-8"),
+                                               stderr=b"")
         if command[1:3] == ["auth", "status"]:
             return subprocess.CompletedProcess(command, 0, stdout=json.dumps({"loggedIn": self.logged_in}))
         self.commands.append(command)
@@ -359,6 +366,85 @@ class AutomateTest(unittest.TestCase):
         self.assertEqual(len(sent), 2)
         text = pathlib.Path(store.state("ai-briefing")["last_briefing"]).read_text(encoding="utf-8")
         self.assertIn("message plan not used: message 1 writes a web address of its own", text)
+
+    # Video summaries (videos.py) and the Copy to folder, through a whole run.
+
+    def video_run(self, trial: bool = False):
+        """A run whose best pick is a video with captions (no network): gives its briefing's text."""
+        self.items[0] = dict(self.items[0], link="https://www.youtube.com/watch?v=talk", line="A talk on agent cost")
+
+        def captions(link, target, ledger=None, speech_too=True):
+            target.write_text(f"# A talk\n\nLink: {link}\n\nthe words of the talk\n", encoding="utf-8")
+            return True
+
+        with unittest.mock.patch.object(videos.save, "fetch_video", side_effect=captions):
+            code, out = say(automation_run.start, "ai-briefing", trial, "person" if trial else "timer")
+        self.assertEqual(code, 0, out)
+        return pathlib.Path(store.state("ai-briefing")["last_briefing"]).read_text(encoding="utf-8")
+
+    def test_a_video_summary_reaches_the_plan_and_the_briefing(self):
+        # Guards: a summary made and paid for that the phone messages and the briefing never show.
+        self.added()
+        text = self.video_run(trial=True)
+        self.assertIn('"summary": "The talk shows three ways to cut agent cost."', self.compose_prompt)
+        self.assertIn("  Summary: The talk shows three ways to cut agent cost.", text)
+        # Guards: the summary's own session spending outside the run's count (1500 the run, 4200 the summary).
+        self.assertIn("Tokens: 5700 of 300000", text)
+
+    def test_a_failed_summary_call_never_fails_the_run(self):
+        # Guards: one failed model call for a video costing the person the whole briefing.
+        self.added()
+        self.summary_answer = {"type": "result", "subtype": "error_during_execution", "is_error": True,
+                               "usage": {"input_tokens": 10, "output_tokens": 0}}
+        text = self.video_run(trial=True)
+        self.assertIn("A talk on agent cost", text)
+        self.assertIn("no summary of pick 1 (the summary call failed (error_during_execution))", text)
+        self.assertIn("done", store.state("ai-briefing")["last_result"])
+
+    def copy_brief(self, folder: str):
+        self.brief.write_text(EXAMPLE.replace("## Copy to\n\nnone", f"## Copy to\n\n{folder}"), encoding="utf-8")
+        self.added()
+
+    def test_each_real_run_is_copied_to_the_persons_folder(self):
+        # Guards: "how do you remember what you have done": a run's briefing, sources and summaries only inside the
+        # plugin's own folders, or a trial's copy mixed in with the real runs.
+        copies = self.here / "Notizen ü" / "briefings"
+        self.copy_brief(str(copies))
+        self.video_run(trial=True)
+        self.assertFalse(copies.exists())  # a trial leaves no copy
+        store.update("ai-briefing", trial={"run": "x"})
+        self.items[0] = dict(self.items[0], line="Another talk")
+        self.video_run()
+        runs = list((copies / "ai-briefing").iterdir())
+        self.assertEqual(len(runs), 1)
+        names = sorted(p.relative_to(runs[0]).as_posix() for p in runs[0].rglob("*") if p.is_file())
+        briefing = pathlib.Path(store.state("ai-briefing")["last_briefing"])
+        self.assertIn(briefing.name, names)
+        self.assertIn("sources.md", names)
+        self.assertTrue([n for n in names if n.startswith("sources/video-1-") and n.endswith(".summary.md")])
+        self.assertTrue([n for n in names if n.startswith("sources/video-1-") and not n.endswith(".summary.md")])
+        self.assertEqual((runs[0] / briefing.name).read_text(encoding="utf-8"), briefing.read_text(encoding="utf-8"))
+
+    def test_a_copy_that_fails_only_adds_a_skipped_line(self):
+        # Guards: a full disk or a missing drive in the copy folder failing the run or stopping its notices.
+        blocked = self.here / "a-file"
+        blocked.write_text("not a folder", encoding="utf-8")
+        self.copy_brief(str(blocked))
+        store.update("ai-briefing", trial={"run": "x"})
+        text = self.video_run()
+        self.assertIn(f"not copied to {blocked}", text)
+        self.assertIn("done", store.state("ai-briefing")["last_result"])
+        self.assertTrue(notice.take())  # the messages still go
+
+    def test_a_copy_folder_the_check_cannot_use_is_named(self):
+        # Guards: copies written into the plugin's folder (lost at the next update) or to a folder relative to
+        # wherever the scheduler starts.
+        for folder, words in (("briefings/mine", "is not a full path"),
+                              (str(settings.PLUGIN_ROOT / "copies"), "inside the plugin's folder")):
+            self.brief.write_text(EXAMPLE.replace("## Copy to\n\nnone", f"## Copy to\n\n{folder}"), encoding="utf-8")
+            code, out = say(automate.add, str(self.brief))
+            self.assertEqual(code, 1)
+            self.assertIn(words, out)
 
     def test_a_run_with_nothing_found_fails_with_a_notice(self):
         # Guards: a silent failure (the old digest failed for two days and nobody knew).

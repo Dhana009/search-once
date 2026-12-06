@@ -2,8 +2,10 @@
 
 What is in this file:
 - is_automation: whether a brief is an automation's (its version line), not a research brief.
-- parse: the brief's parts as values code uses (name, criteria, Never, Bring back, When, Size, Access, Topic, and the
-  optional Message plan in the person's words or the example plan their Message style names).
+- parse: the brief's parts as values code uses (name, criteria, Never, Bring back, When, Size, Access, Topic, the
+  optional Message plan in the person's words or the example plan their Message style names, and the optional Copy to
+  folder).
+- copy_folder / copy_problem: the Copy to folder, and why it cannot be used (not a full path, inside the plugin).
 - problems: every part still missing or malformed, in plain words ([] when the brief is complete).
 - changed_parts, changed_rows, cost_changes: what an agreed change alters, which sources to check again, and what
   makes it cost more (automate.py add --agreed).
@@ -13,6 +15,7 @@ Why one reader: a brief is a contract people rely on (bank page "Hyrum's Law"); 
 """
 
 import datetime
+import pathlib
 import re
 
 import brief as brief_gate
@@ -149,7 +152,30 @@ def parse(text: str, day: datetime.date = None) -> dict:
         "access": access,
         "report_to": found.get("Report to", ""),
         "topic": "" if topic.lower().rstrip(".") in ("", "none") else topic.splitlines()[0].strip(),
+        "copy_to": copy_folder(found.get("Copy to", "")),
     }
+
+
+def copy_folder(part: str) -> str:
+    """The Copy to part's folder (its first line that says something), or "" for none."""
+    lines = _lines(part)
+    first = lines[0].strip().strip("`") if lines else ""
+    return "" if first.lower().rstrip(".") in ("", "none") else first
+
+
+def copy_problem(folder: str) -> str:
+    """Why a Copy to folder cannot be used, or "": it must be a full path (~ allowed) and outside the plugin's folder,
+    which an update or uninstall replaces."""
+    if not folder:
+        return ""
+    path = pathlib.Path(folder).expanduser()
+    if not path.is_absolute():
+        return f"Copy to: {folder} is not a full path (such as ~/Documents/briefings or C:\\Users\\you\\Briefings)"
+    try:
+        path.resolve().relative_to(settings.PLUGIN_ROOT.resolve())
+        return f"Copy to: {folder} is inside the plugin's folder, which an update replaces; choose another folder"
+    except ValueError:
+        return ""
 
 
 def _number(text) -> bool:
@@ -221,6 +247,8 @@ def problems(text: str) -> list:
         missing.append(f"Message style: {brief['style']} is not one of {', '.join(auto['message_plans'])} (or write "
                        f"the person's own Message plan instead)")
     missing.extend(_plan_problems(found.get("Message plan", ""), template, auto))
+    if copy_problem(brief["copy_to"]):
+        missing.append(copy_problem(brief["copy_to"]))
     if "hub" not in brief["report_to"].lower():
         missing.append('Report to: "hub notice" (the only way this version reports)')
     return missing

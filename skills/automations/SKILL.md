@@ -38,6 +38,12 @@ Every command: `"<python>" "<plugin>/scripts/automate.py" <command>` (`<python>`
    ranking, the run packs the picks by it (about 5 to 10k tokens more a run); it never changes which items are picked.
    Code checks what the run wrote (every pick once, links only from the picks, bold pairs balanced and no other marks, no more
    messages or characters than the settings allow, the bold stars not counted) and, when it fails, sends one message per item and the briefing's Skipped line says why.
+   After ranking, the best video and podcast picks (automations.videos: 3 a run) get their transcript (captions,
+   else speech on this computer for at most 2 a run and never over 60 minutes) and a summary of about 150 words by a
+   small model in its own call (its tokens count in the run's ceiling); the summary is under the pick in the briefing
+   and the message plan may use it. A podcast is an Access row with its RSS feed as the Link. The optional **Copy to**
+   part names one folder (a full path, never inside the plugin's folder) where each real run, not a trial, leaves a
+   copy of its briefing, sources, transcripts and summaries in `<folder>/<automation>/<date-time>/`.
 2. **Check the brief:** `"<python>" "<plugin>/scripts/brief.py" check <brief.md>` until it says complete, then
    `automate.py add <brief.md>`. It keeps the brief in the automations folder, off.
 3. **Check access:** `automate.py check <name>`. It reaches each source once by its way and says which (an Apify

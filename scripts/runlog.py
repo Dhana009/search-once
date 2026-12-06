@@ -44,6 +44,8 @@ BRIEF = re.compile(r"^brief: (.+)$", re.M)
 WORKER_TOTAL = r"^- tokens \+\d+ .*\(worker {} total (\d+)\)$"
 COUNTED = re.compile(r"^- tokens counted (\d+) ", re.M)
 TRANSCRIPT = re.compile(r"^transcript: (.+)$", re.M)
+# A video summary's own session (videos.py): its tokens, which the session's records do not hold.
+SUMMARY = re.compile(r"^- tokens summary (\d+) ", re.M)
 # Written by start: this run is counted from the session's records, so a missing record stops it (0.4.2).
 COUNT_LINE = "count: from the session's records"
 # Only a log from before 0.4.2 carries this instead: without it (and with a transcript line) a run is counted from
@@ -68,6 +70,11 @@ def used(text: str) -> int:
     added = sum(int(m.group(1)) for m in (TOKENS.match(line) for line in text.splitlines()) if m)
     counted = [int(found) for found in COUNTED.findall(text)]
     return max([added] + counted[-1:])
+
+
+def extra(text: str) -> int:
+    """Tokens of the run's own extra sessions (the video summaries), written to its log as they end."""
+    return sum(int(found) for found in SUMMARY.findall(text))
 
 
 def record_calls(path: pathlib.Path, since: datetime.datetime, seen: dict, need: bool = False) -> int:

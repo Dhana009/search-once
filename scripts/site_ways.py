@@ -5,7 +5,7 @@ latest uploads, a YouTube search can be listed by yt-dlp (the plugin's own), a s
 gets which form is a table in the settings (automations.sites), never a site name in code; route.py's plain read uses
 it when a row's link matches, and the steps a site tries can be set there too.
 
-Each entry: "match" (host and path start, without www.), "way" ("feed" or "list"), and for a feed its address:
+Each entry: "match" (host and path start, without www.; or a list of them), "way" ("feed" or "list"), and for a feed its address:
 "feed" with {scheme}, {host}, {path} (no trailing /), {qs} ("?" and the link's query, or "") and {id}; {id} comes from
 the link ("id_in_link", a pattern) or from the page ("id_in_page", a pattern on the page's HTML). "steps": the route
 steps this site tries, in order (optional). automations.query_links turns a Query row with no Link into a link when
@@ -14,7 +14,8 @@ its Source starts with a known word ("YouTube: ...").
 What is in this file:
 - entry: the settings entry for a link, or None.
 - query_link: the link a Query row stands for, or "".
-- feed_text: an RSS or Atom feed as Markdown items (title, date, link).
+- feed_text: an RSS or Atom feed as Markdown items (title, date, link; a podcast episode's sound as "audio:" and its
+  length as "length:", from its enclosure and itunes:duration).
 - read: the site's cheap read into a file: "" or why not.
 """
 
@@ -43,7 +44,8 @@ def entry(link: str) -> dict:
     """The automations.sites entry whose match starts this link's host and path, or None."""
     site = _site(link).lower()
     for one in _values()["sites"]:
-        if site.startswith(one["match"].lower()):
+        matches = one["match"] if isinstance(one["match"], list) else [one["match"]]
+        if any(site.startswith(match.lower()) for match in matches):
             return one
     return None
 
@@ -71,8 +73,13 @@ def feed_text(xml: str, source: str) -> str:
         link = fields.get("link")
         address = (link.get("href") or link.text or "").strip() if link is not None else ""
         date = next(((fields[k].text or "").strip() for k in ("published", "pubDate", "updated") if k in fields), "")
+        sound = fields.get("enclosure")
+        audio = (sound.get("url") or "").strip() if sound is not None and (sound.get("type") or "audio").startswith(
+            "audio") else ""
+        length = (fields["duration"].text or "").strip() if "duration" in fields else ""
         if title:
-            lines.append(f"- {title}{f' ({date})' if date else ''}\n  {address}")
+            lines.append(f"- {title}{f' ({date})' if date else ''}\n  {address}" + (f"\n  audio: {audio}" if audio else "")
+                         + (f"\n  length: {length}" if audio and length else ""))
     return f"# {source} (its feed, newest first)\n\n" + "\n".join(lines) + "\n" if lines else ""
 
 

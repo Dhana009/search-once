@@ -5,6 +5,8 @@ What is in this file:
 - seen_links / add_seen: seen.json, the links already sent; a link in it is never sent again.
 - write: the briefing file <research_root>/<topic>/quick/<YYYY-MM-DD-HHMM>-<name>.md, in the contract's shape.
 - add_readme_line: one line for it at the top of the topic's README under "## Quick", newest first.
+- copy_run: a copy of a real run (the briefing, sources.md and the saved sources with the videos' transcripts and
+  summaries) in the person's Copy to folder: <folder>/<automation>/<YYYY-MM-DD-HHMM>/; "" or why not.
 
 Code, not the model, writes all of these, so their shape holds (bank page "Hyrum's Law": only added to).
 seen.json keeps the old AI digest's shape: {"seen": [{"url": ..., "date": ...}]}.
@@ -13,6 +15,7 @@ seen.json keeps the old AI digest's shape: {"seen": [{"url": ..., "date": ...}]}
 import datetime
 import json
 import pathlib
+import shutil
 
 import rank
 
@@ -67,6 +70,8 @@ def text(name: str, ranked: dict, now: datetime.datetime, tokens: int, ceiling: 
         why_listed = "On your always-list, listed whatever its score. " if item.get("always_listed") else ""
         lines.append(f"- {_one_line(item.get('line'))} ({item['link']}) · {item['score']:g}/10 · "
                      f"{why_listed}{_one_line(item.get('reason'))}")
+        if item.get("summary"):  # a video's or podcast episode's summary from its transcript (videos.py)
+            lines.append(f"  Summary: {_one_line(item['summary'])}")
     if not ranked["picks"]:
         lines.append(f"Nothing at or above the minimum score ({minimum:g}) this time; nothing sent.")
     lines += ["", "## Also seen", ""]
@@ -108,3 +113,27 @@ def add_readme_line(root: pathlib.Path, topic: str, path: pathlib.Path, label: s
     else:
         lines += ["", QUICK, "", entry]
     readme.write_text("\n".join(lines).rstrip("\n") + "\n", encoding="utf-8", newline="\n")
+
+
+def copy_run(folder: str, name: str, briefing_path: pathlib.Path, run_folder: pathlib.Path,
+             now: datetime.datetime) -> str:
+    """Copies the briefing, sources.md and sources/ to <folder>/<name>/<YYYY-MM-DD-HHMM>/ (-2, -3 when taken); gives
+    "" or why not, for the Skipped line. Never inside the plugin's folder (automation_brief.copy_problem)."""
+    import automation_brief  # here: only a run with a Copy to part needs it
+    problem = automation_brief.copy_problem(folder)
+    if problem:
+        return problem.replace("Copy to: ", "not copied: ", 1)
+    stem = pathlib.Path(folder).expanduser() / name / now.strftime("%Y-%m-%d-%H%M")
+    target, number = stem, 2
+    try:
+        while target.exists():
+            target, number = stem.with_name(f"{stem.name}-{number}"), number + 1
+        target.mkdir(parents=True)
+        shutil.copy2(briefing_path, target / briefing_path.name)
+        if (run_folder / "sources.md").is_file():
+            shutil.copy2(run_folder / "sources.md", target / "sources.md")
+        if (run_folder / "sources").is_dir():
+            shutil.copytree(run_folder / "sources", target / "sources")
+    except OSError as error:
+        return f"not copied to {folder} ({error.__class__.__name__}: {error.strerror or error})"
+    return ""

@@ -3,11 +3,12 @@
 What is in this file:
 - start: checks the brief and the daily cap, then runs Claude Code headless with the automation's narrow tools and a
   dollar stop from its token ceiling; when the run did not finish itself, finishes it in code.
-- finish: what the run calls after it scored (automate.py finish): ranks candidates.json in code into ranked.json and
-  prints the person's message plan and the numbered picks for the session to write messages.json (message_plan.py).
+- finish: what the run calls after it scored (automate.py finish): ranks candidates.json in code into ranked.json,
+  gets the best videos' and podcast episodes' transcripts and summaries (videos.py), and prints the person's message
+  plan and the numbered picks for the session to write messages.json (message_plan.py).
 - send: what the run calls last (automate.py send): checks messages.json against the guards (else the fixed "items"
-  messages, and the briefing's Skipped line says why), writes the briefing, its README line and seen.json, ends the
-  run log and queues the notices. A run that ends before send, or before finish, is closed in code the same way.
+  messages, and the briefing's Skipped line says why), writes the briefing, its README line and seen.json, copies a
+  real run to the brief's Copy to folder (briefing.copy_run), ends the run log and queues the notices. A run that ends before send, or before finish, is closed in code the same way.
 - tokens: the run's tokens so far from Claude Code's records of its session, "go" or "stop" at the ceiling or the cap.
 
 Before the session, code reads every source in Access by its route (route.py: a plain read, Obscura, BrowserOS neo,
@@ -37,6 +38,7 @@ import route
 import runlog
 import settings
 import store
+import videos
 
 CANDIDATES = "candidates.json"
 RANKED = "ranked.json"
@@ -94,7 +96,8 @@ def _count(name: str, run: str) -> int:
             out.write(f"transcript: {record}\n")
         text = log.read_text(encoding="utf-8")
     counted = runlog.session_count(text)
-    return None if counted is None else counted[0] + counted[1]
+    # The video summaries run in their own sessions; their tokens are in the log (videos.py) and count here too.
+    return None if counted is None else counted[0] + counted[1] + runlog.extra(text)
 
 
 def re_session(text: str) -> str:
@@ -193,6 +196,15 @@ def finish(name: str, run: str, now: datetime.datetime = None, compose: bool = T
     ranked = dict(ranked, at=now.isoformat(), skipped=skipped)
     (run_folder(name, run) / RANKED).write_text(json.dumps(ranked, ensure_ascii=False, indent=1) + "\n",
                                                 encoding="utf-8", newline="\n")
+    if ranked["picks"]:  # the best videos and podcast episodes get a transcript and a summary (videos.py)
+        def log(line: str) -> None:
+            with _log(name, run).open("a", encoding="utf-8") as out:
+                out.write(line + "\n")
+        picks, more = videos.add(ranked["picks"], run_folder(name, run), lambda: _count(name, run),
+                                 brief["ceiling"], log)
+        ranked = dict(ranked, picks=picks, skipped=skipped + more)
+        (run_folder(name, run) / RANKED).write_text(json.dumps(ranked, ensure_ascii=False, indent=1) + "\n",
+                                                    encoding="utf-8", newline="\n")
     if not (compose and ranked["picks"]):
         return send(name, run)
     with _log(name, run).open("a", encoding="utf-8") as out:
@@ -236,6 +248,11 @@ def send(name: str, run: str) -> int:
     briefing.add_readme_line(root, topic, path, f"{now.strftime('%Y-%m-%d %H:%M')} {name}: {picks} "
                                                 f"pick{'' if picks == 1 else 's'}")
     trial = run == state.get("trial_run")
+    if not trial and brief.get("copy_to"):  # the person's own copy of each real run; a failure only adds a line
+        why = briefing.copy_run(brief["copy_to"], name, path, run_folder(name, run), now)
+        if why:
+            path.write_text(briefing.text(name, ranked, now, spent if spent is not None else 0, brief["ceiling"],
+                                          skipped + [why], brief["minimum_score"]), encoding="utf-8", newline="\n")
     if not trial:  # a trial sends nothing, so it must not mark items as sent
         briefing.add_seen(folder, [item["link"] for item in ranked["picks"]], now.date())
         for one in notices:
@@ -249,6 +266,15 @@ def send(name: str, run: str) -> int:
     store.update(name, **changes)
     print(path)
     return 0
+
+
+def _env(brief: dict) -> dict:
+    """The run's environment: the login folder and neo's sites, and Bash calls allowed the run's whole time limit, as
+    the finish command transcribes and summarises videos (videos.py) and Claude Code's Bash stops at 2 minutes."""
+    env = neo.run_env(brief)
+    limit = str(int(settings.load()["automations"]["timeout_minutes"] * 60_000))
+    env.update(BASH_DEFAULT_TIMEOUT_MS=limit, BASH_MAX_TIMEOUT_MS=limit)
+    return env
 
 
 def command(name: str, run: str, session: str, brief: dict) -> list:
@@ -324,7 +350,7 @@ def start(name: str, trial: bool = False, by: str = "timer", now: datetime.datet
         with output.open("w", encoding="utf-8") as out:
             done = subprocess.run(command(name, run, session, brief), stdout=out, stderr=subprocess.STDOUT,
                                   cwd=store.folder(name), timeout=values["automations"]["timeout_minutes"] * 60,
-                                  check=False, env=neo.run_env(brief))
+                                  check=False, env=_env(brief))
     except subprocess.TimeoutExpired:
         if not _ended(name, run):
             _end_log(name, run, "stopped", "passed automations.timeout_minutes", _count(name, run))

@@ -218,10 +218,10 @@ def speech_ledger(log: pathlib.Path = None) -> pathlib.Path:
     return log.parent / speech.LEDGER if log is not None and log.name != "fetch-log.md" else None
 
 
-def fetch_video(link: str, target: pathlib.Path, ledger: pathlib.Path = None) -> bool:
+def fetch_video(link: str, target: pathlib.Path, ledger: pathlib.Path = None, speech_too: bool = True) -> bool:
     """A video's English captions as Markdown (title, link, text): Agent Reach, then the plugin's own yt-dlp when it
     is rate limited; with no captions, its sound transcribed on this computer (speech.py), when the person installed
-    the speech model. Never the system's yt-dlp."""
+    the speech model and speech_too (videos.py decides about speech itself). Never the system's yt-dlp."""
     global NOTE
     if not redirects_public(link):
         return False
@@ -244,6 +244,9 @@ def fetch_video(link: str, target: pathlib.Path, ledger: pathlib.Path = None) ->
                         "--sub-format", "vtt", "-o", str(pathlib.Path(scratch) / "%(id)s.%(ext)s"), link],
                        capture_output=True, timeout=300)
         captions = sorted(pathlib.Path(scratch).glob("*.vtt"))
+        if not captions and not speech_too:
+            NOTE = "no captions"
+            return False
         if not captions:
             NOTE = speech.video_text(link, target, ledger if ledger is not None else speech_ledger())
             return not NOTE
